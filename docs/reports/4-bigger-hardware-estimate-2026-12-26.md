@@ -1,6 +1,6 @@
 # What bigger hardware would change
 
-> **Status, 2026-12-27:** Estimates, not measurements. The AWS run is meant to replace them.
+> **Status, 2026-12-27:** Estimates. Measured since on an RTX PRO 6000 (docs/RESULTS.md): cuGeo's GPU work got about 3 times faster, and plain HeavyDB about 2 times.
 
 2026-12-26
 

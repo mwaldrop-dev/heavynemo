@@ -1,0 +1,59 @@
+{
+ "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+ "driver": "620.70.10",
+ "gpu_mib": 97887,
+ "cpu_threads": 32,
+ "cpu": "Intel(R) Xeon(R) Platinum 8559C",
+ "batch_rows": "4000000",
+ "results": {
+  "buffer cugeo 9634452": {
+   "seconds": 5.579621485999951,
+   "runs": [
+    7.348102185000016,
+    5.6355736119999165,
+    5.565203100999952,
+    5.579621485999951
+   ],
+   "area": 10012185228.357666,
+   "stages_ms": {
+    "rows": 9634452.0,
+    "vertices": 404268842.0,
+    "batches": 3.0,
+    "marshal": 534.521,
+    "filter": 0.0,
+    "upload": 165.227,
+    "index": 0.0,
+    "pairs": 0.0,
+    "compute": 2003.67,
+    "export": 14.8373,
+    "download": 471.426,
+    "write": 244.975
+   }
+  },
+  "clip cugeo 9634452": {
+   "seconds": 1.7651624509999237,
+   "runs": [
+    2.0643787490000705,
+    1.8128962369999044,
+    1.7554200699999,
+    1.7651624509999237
+   ],
+   "area": 166013334.65901637,
+   "stages_ms": {
+    "rows": 1099851.0,
+    "vertices": 9477557.0,
+    "batches": 1.0,
+    "marshal": 531.014,
+    "filter": 246.696,
+    "upload": 22.9529,
+    "index": 19.3414,
+    "pairs": 99.7747,
+    "compute": 108.078,
+    "export": 0.433762,
+    "download": 15.6801,
+    "write": 15.7328
+   }
+  }
+ },
+ "gpu_peak_mib": 49218
+}

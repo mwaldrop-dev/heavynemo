@@ -10,7 +10,7 @@ The people it speaks to are software developers with geospatial products, cuGeo'
 Core message: **use the parts of the stack you need, and bring your own database.** Say that it takes integration work and that only HeavyDB was tried.
 Never write "plug and play" or "any database".
 
-Next step: run the kit on an RTX PRO 6000 (AWS `g7e.8xlarge`) and replace the estimates with measurements.
+The kit has run on an RTX PRO 6000 on AWS (2026-12-27, `docs/RESULTS.md`). What to do next is in `docs/STATUS.md`.
 
 ## How it fits together
 

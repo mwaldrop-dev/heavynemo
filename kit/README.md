@@ -19,8 +19,7 @@ This is a prototype. Do not put real data in it.
 **Keep ports 6294 to 6299 and 8770 closed to the internet.** HeavyDB listens on all of the machine's network addresses with its
 published default password.
 
-It has only run on the laptop so far, where setup took about 4 minutes and the benchmark 7. Not tried yet: installing the
-packages on a clean machine, any other GPU, and `bench.sh batches`. The cuGeo
+It has run on the laptop, where setup took about 4 minutes and the benchmark 7, and on an RTX PRO 6000 on AWS (`docs/RESULTS.md` in the repository). The cuGeo
 library has ready-made code for Ada and Blackwell. Other generations, such as Hopper (H100, H200), compile it on first use, which can
 take more than 10 minutes, once. HeavyDB's smaller GPU parts are compiled on first use everywhere.
 
@@ -52,7 +51,7 @@ Bring back the `results` folder. `sudo ./server.sh stop` stops HeavyDB.
 
 ## On AWS, with one RTX PRO 6000
 
-Nothing here has run on AWS yet. Use a `g7e.8xlarge` (32 vCPUs, 256 GiB of memory) with an Ubuntu 24.04 image that has the NVIDIA
+First run on 27 December 2026. Use a `g7e.8xlarge` (32 vCPUs, 256 GiB of memory) with an Ubuntu 24.04 image that has the NVIDIA
 driver, version 580 or newer. Recent AWS Deep Learning Base images for Ubuntu 24.04 list this instance and driver 595.
 
 **Before you launch, have these ready:**

@@ -9,6 +9,7 @@ Last updated 2026-12-27.
 - Read-only agent tools (MCP server) with their own HeavyDB login.
 - A 4-minute captioned video. The owner has not said yet whether it is final.
 - The kit, with the current demo. All its checks pass in a separate copy on the laptop.
+- First run on an RTX PRO 6000, on AWS (2026-12-27): the benchmark, the batch test and the page's speed test. See `RESULTS.md`.
 
 ## Decisions and why
 
@@ -25,16 +26,17 @@ Last updated 2026-12-27.
 
 ## Not tested
 
-- Any GPU other than the laptop's RTX 5000 Ada. The kit has never run on an RTX PRO 6000, on AWS, or on a clean machine that has to download its packages.
+- Any GPU other than the laptop's RTX 5000 Ada and one RTX PRO 6000. For the AWS run we have the benchmark files, not the output of the checks.
 - HeavyDB's own test suite on our version.
 - cuGeo's C++ tests.
-- `kit/bench.sh batches`, and any area other than New York.
+- Any area other than New York, so nothing yet that needs the bigger card's memory.
 - The agent tools with a real agent. They passed with an MCP client.
 
 ## Open
 
-1. **Run the kit on an RTX PRO 6000** and compare `results/` with the laptop and with the estimates in `reports/4-bigger-hardware-estimate-2026-12-26.md`.
-2. **Keep shapes on the GPU** between HeavyDB and cuGeo. This is the largest gain left, and the largest change to HeavyDB.
+1. **Keep shapes on the GPU** between HeavyDB and cuGeo. This is the largest gain left, and the largest change to HeavyDB. The AWS run confirms it: cuGeo's own GPU
+   work is 2.0 of 5.6 s when buffering and 0.2 of 1.8 s when clipping.
+2. Try a larger area on the RTX PRO 6000, one that does not fit on the laptop (`kit/README.md`, "A larger area").
 3. Overlap the stages (prepare one batch while the GPU works on another), then use several GPUs.
 4. Batches for distance, the yes/no relationship tests, centroid and boundary, which still send everything at once.
 5. Offer our changes to pull request 1115's author. Only when the owner says so. Open questions for them are in `reports/3-building-on-pr-1115-2026-12-26.md`.

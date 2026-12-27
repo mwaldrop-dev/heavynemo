@@ -1,7 +1,35 @@
 # Results
 
-All on one laptop: RTX 5000 Ada Laptop 16 GB, Core Ultra 7 165H (22 threads), WSL2 with 47 GB, December 2026. Buildings are from Overture Maps
-2026-12-16.0, New York metro. Nothing has been measured on a bigger GPU yet.
+Measured on two machines in December 2026: an RTX PRO 6000 on AWS (next section) and the laptop, for everything after it.
+
+## RTX PRO 6000 on AWS, 2026-12-27
+
+RTX PRO 6000 Blackwell Server Edition 96 GB, Xeon Platinum 8559C, 32 threads (matches a `g7e.8xlarge`), driver 620.70.10. Whole query with area sums,
+`kit/bench.sh`, median, batches of 250,000. The laptop's times are the kit's saved ones, made with a 4 GB limit.
+
+| Job, buildings | AWS: with cuGeo | HeavyDB alone | cuGeo gain | Laptop: with cuGeo | HeavyDB alone | cuGeo gain | AWS vs laptop, with cuGeo | AWS vs laptop, alone |
+|---|---|---|---|---|---|---|---|---|
+| 10 m around, 100,000 | 0.06 s | 0.36 s | 6.1x | 0.14 s | 0.66 s | 4.7x | 2.4x | 1.8x |
+| 10 m around, 1,000,000 | 0.46 s | 3.65 s | 7.9x | 1.04 s | 8.95 s | 8.6x | 2.3x | 2.5x |
+| 10 m around, 9,634,452 | 5.62 s | 47.52 s | 8.5x | 10.94 s | 110.88 s | 10.1x | 1.9x | 2.3x |
+| Cut to outlines, 100,000 | 0.05 s | 0.40 s | 8.4x | 0.08 s | 0.65 s | 8.0x | 1.7x | 1.6x |
+| Cut to outlines, 1,000,000 | 0.25 s | 1.34 s | 5.4x | 0.43 s | 2.46 s | 5.7x | 1.7x | 1.8x |
+| Cut to outlines, 9,634,452 | 1.82 s | 12.90 s | 7.1x | 2.94 s | 23.67 s | 8.1x | 1.6x | 1.8x |
+
+- **Results agree** with the laptop's for every query (total areas within 1 part in 10 trillion).
+- **The server helps plain HeavyDB at least as much** at full size, because its CPU is faster too. So cuGeo's lead at 9.6 million is a little smaller than on the laptop.
+- **cuGeo's own GPU work is about 3.2 times faster** when buffering (1.95 against 6.30 s) and 2.9 times when clipping (0.11 against 0.32 s).
+- **The rest is now the limit.** At 9.6 million, HeavyDB's CPU side takes about 2.8 of the 5.6 s when buffering and 1.5 of the 1.8 s when clipping. Copies take 0.9 and 0.1 s.
+- **Bigger batches do not help:** 250,000, 1 million and 4 million rows took 5.6, 5.5 and 5.6 s to buffer, with a GPU peak of 9, 17 and 49 GB.
+- The demo page's speed test, one run each at 9.6 million: 5.9 against 47.2 s (8.0x) and 1.8 against 12.6 s (6.8x).
+- Not in the files we got back: the output of `check.sh` and the times of the image search itself.
+
+Raw files: `results-aws-2026-12-27/`.
+
+## The laptop
+
+Everything below: RTX 5000 Ada Laptop 16 GB, Core Ultra 7 165H (22 threads), WSL2 with 47 GB, December 2026. Buildings are from Overture Maps
+2026-12-16.0, New York metro.
 
 ## cuGeo inside HeavyDB, against HeavyDB alone
 
