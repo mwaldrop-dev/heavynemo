@@ -9,7 +9,7 @@ Last updated 2026-12-27.
 - Read-only agent tools (MCP server) with their own HeavyDB login.
 - A 4-minute captioned video. The owner has not said yet whether it is final.
 - The kit, with the current demo. All its checks pass in a separate copy on the laptop.
-- First run on an RTX PRO 6000, on AWS (2026-12-27): the benchmark, the batch test and the page's speed test. See `RESULTS.md`.
+- First run on an RTX PRO 6000, on AWS (2026-12-27): the benchmark, the batch test and the page's speed test. The owner reports that `check.sh` said OK throughout. See `RESULTS.md`.
 
 ## Decisions and why
 
@@ -26,7 +26,7 @@ Last updated 2026-12-27.
 
 ## Not tested
 
-- Any GPU other than the laptop's RTX 5000 Ada and one RTX PRO 6000. For the AWS run we have the benchmark files, not the output of the checks.
+- Any GPU other than the laptop's RTX 5000 Ada and one RTX PRO 6000.
 - HeavyDB's own test suite on our version.
 - cuGeo's C++ tests.
 - Any area other than New York, so nothing yet that needs the bigger card's memory.

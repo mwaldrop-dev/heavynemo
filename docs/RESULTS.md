@@ -22,7 +22,7 @@ RTX PRO 6000 Blackwell Server Edition 96 GB, Xeon Platinum 8559C, 32 threads (ma
 - **The rest is now the limit.** At 9.6 million, HeavyDB's CPU side takes about 2.8 of the 5.6 s when buffering and 1.5 of the 1.8 s when clipping. Copies take 0.9 and 0.1 s.
 - **Bigger batches do not help:** 250,000, 1 million and 4 million rows took 5.6, 5.5 and 5.6 s to buffer, with a GPU peak of 9, 17 and 49 GB.
 - The demo page's speed test, one run each at 9.6 million: 5.9 against 47.2 s (8.0x) and 1.8 against 12.6 s (6.8x).
-- Not in the files we got back: the output of `check.sh` and the times of the image search itself.
+- **Checks:** the owner ran `check.sh` there and reports that every line said OK. Its output was not saved, and neither were the times of the image search itself.
 
 Raw files: `results-aws-2026-12-27/`.
 
