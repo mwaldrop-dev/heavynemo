@@ -1,0 +1,128 @@
+From 840fa2054683a9ba4cb993bab29be80253dd1bd8 Mon Sep 17 00:00:00 2001
+From: mike <noreply@localhost>
+Date: Sat, 26 Dec 2026 08:33:26 -0500
+Subject: [PATCH 3/5] Let ST_Area and ST_Perimeter read a table function's
+ polygons
+
+They expected one buffer per physical column and stopped the server. Pull
+request 1103 covers the same problem more broadly.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ QueryEngine/ArrayOps.cpp                 | 48 ++++++++++++++++++++++++
+ QueryEngine/GeoOperators/AreaPerimeter.h | 19 +++++++++-
+ QueryEngine/NativeCodegen.cpp            |  2 +
+ 3 files changed, 68 insertions(+), 1 deletion(-)
+
+diff --git a/QueryEngine/ArrayOps.cpp b/QueryEngine/ArrayOps.cpp
+index 4d90090a6..04183b61a 100644
+--- a/QueryEngine/ArrayOps.cpp
++++ b/QueryEngine/ArrayOps.cpp
+@@ -13,6 +13,7 @@
+ #include "../Shared/funcannotations.h"
+ #include "../Utils/ChunkIter.h"
+ #include "TypePunning.h"
++#include "Utils/FlatBuffer.h"
+ 
+ #include <boost/preprocessor/seq/for_each_product.hpp>
+ 
+@@ -52,6 +53,53 @@ extern "C" DEVICE RUNTIME_EXPORT int32_t array_size_1_nullable(int8_t* chunk_ite
+   return ad.is_null ? null_val : 1;
+ }
+ 
++// Physical buffers of a POLYGON or MULTIPOLYGON row held in FlatBuffer storage, such as a
++// table function's output. component: 0 coordinates (size in bytes), 1 ring sizes, 2
++// rings per polygon (sizes in elements), as the chunk accessors above return for table
++// columns.
++DEVICE ALWAYS_INLINE bool flatbuffer_geo_component(int8_t* flatbuffer,
++                                                   const uint64_t row_pos,
++                                                   const int32_t component,
++                                                   int8_t*& buff,
++                                                   int32_t& size) {
++  FlatBufferManager m{flatbuffer};
++  FlatBufferManager::NestedArrayItem<3> item;
++  if (m.getItem<3>(static_cast<int64_t>(row_pos), item) !=
++          FlatBufferManager::Status::Success ||
++      item.is_null) {
++    return false;
++  }
++  if (component == 0) {
++    buff = item.values;
++    size = item.nof_values * static_cast<int32_t>(m.getValueSize());
++  } else {
++    // A polygon has only ring sizes; a multipolygon has rings per polygon before them.
++    const int32_t level = item.nof_sizes == 2 && component == 1 ? 1 : 0;
++    buff = reinterpret_cast<int8_t*>(item.sizes_buffers[level]);
++    size = item.sizes_lengths[level];
++  }
++  return true;
++}
++
++extern "C" DEVICE RUNTIME_EXPORT int8_t* flatbuffer_geo_buff(int8_t* flatbuffer,
++                                                             const uint64_t row_pos,
++                                                             const int32_t component) {
++  int8_t* buff{nullptr};
++  int32_t size{0};
++  flatbuffer_geo_component(flatbuffer, row_pos, component, buff, size);
++  return buff;
++}
++
++extern "C" DEVICE RUNTIME_EXPORT int32_t flatbuffer_geo_size(int8_t* flatbuffer,
++                                                             const uint64_t row_pos,
++                                                             const int32_t component,
++                                                             const int32_t null_val) {
++  int8_t* buff{nullptr};
++  int32_t size{0};
++  return flatbuffer_geo_component(flatbuffer, row_pos, component, buff, size) ? size
++                                                                              : null_val;
++}
++
+ extern "C" DEVICE RUNTIME_EXPORT bool array_is_null(int8_t* chunk_iter_,
+                                                     const uint64_t row_pos) {
+   ChunkIter* chunk_iter = reinterpret_cast<ChunkIter*>(chunk_iter_);
+diff --git a/QueryEngine/GeoOperators/AreaPerimeter.h b/QueryEngine/GeoOperators/AreaPerimeter.h
+index a19f9a63d..bc1fc9435 100644
+--- a/QueryEngine/GeoOperators/AreaPerimeter.h
++++ b/QueryEngine/GeoOperators/AreaPerimeter.h
+@@ -39,7 +39,24 @@ class AreaPerimeter : public Codegen {
+ 
+     std::vector<llvm::Value*> operand_lvs;
+     // iterate over column inputs
+-    if (dynamic_cast<const Analyzer::ColumnVar*>(operand)) {
++    if (dynamic_cast<const Analyzer::ColumnVar*>(operand) &&
++        operand_ti.usesFlatBuffer()) {
++      // The whole row, such as a table function's output, is in one buffer.
++      CHECK_EQ(arg_lvs.size(), size_t(1));
++      for (int i = 0; i < operand_ti.get_physical_coord_cols(); i++) {
++        operand_lvs.push_back(cgen_state->emitExternalCall(
++            "flatbuffer_geo_buff",
++            llvm::Type::getInt8PtrTy(cgen_state->context_),
++            {arg_lvs[0], pos_lvs.front(), cgen_state->llInt(i)}));
++        operand_lvs.push_back(cgen_state->emitExternalCall(
++            "flatbuffer_geo_size",
++            get_int_type(32, cgen_state->context_),
++            {arg_lvs[0],
++             pos_lvs.front(),
++             cgen_state->llInt(i),
++             cgen_state->llInt(static_cast<int32_t>(inline_int_null_value<int32_t>()))}));
++      }
++    } else if (dynamic_cast<const Analyzer::ColumnVar*>(operand)) {
+       for (size_t i = 0; i < arg_lvs.size(); i++) {
+         auto lv = arg_lvs[i];
+         operand_lvs.push_back(
+diff --git a/QueryEngine/NativeCodegen.cpp b/QueryEngine/NativeCodegen.cpp
+index 4f2a28cb4..c14980f92 100644
+--- a/QueryEngine/NativeCodegen.cpp
++++ b/QueryEngine/NativeCodegen.cpp
+@@ -955,6 +955,8 @@ declare i8* @segmented_column_ptr(i8*, i64, i64);
+ declare i32 @array_size(i8*, i64, i32);
+ declare i32 @array_size_nullable(i8*, i64, i32, i32);
+ declare i32 @array_size_1_nullable(i8*, i64, i32);
++declare i8* @flatbuffer_geo_buff(i8*, i64, i32);
++declare i32 @flatbuffer_geo_size(i8*, i64, i32, i32);
+ declare i32 @fast_fixlen_array_size(i8*, i32);
+ declare i1 @array_is_null(i8*, i64);
+ declare i1 @point_coord_array_is_null(i8*, i64);
+-- 
+2.43.0
+

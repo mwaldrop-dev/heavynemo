@@ -1,0 +1,237 @@
+{
+ "suffix": "10000",
+ "runs": 3,
+ "queries": {
+  "buffer": {
+   "what": "Buffer every parcel by 10 m, total area",
+   "heavydb_sql": "SELECT SUM(ST_Area(ST_Buffer(g, 10.0))) FROM parcels_10000",
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Buffer(ST_GeomFromWKB(p.g), 10.0))) FROM parcels p",
+   "heavydb_first": 0.7510666070002117,
+   "heavydb_runs": [
+    0.7230174340002122,
+    0.7657021129998611,
+    0.7465718629991898
+   ],
+   "heavydb_answer": 105169720.40449354,
+   "heavydb": 0.7465718629991898,
+   "cugeo_first": 0.10879042199940159,
+   "cugeo_runs": [
+    0.026600712999425014,
+    0.025881767999635485,
+    0.026061436999953003
+   ],
+   "cugeo_answer": 105169720.41171433,
+   "cugeo_query": 0.026061436999953003,
+   "cugeo_e2e": 0.22563564099982614,
+   "steps": {
+    "heavydb_export": 0.16305077000015444,
+    "convert_in": 0.03125193300002138,
+    "upload": 0.002288090000547527,
+    "query": 0.028921641999659187
+   },
+   "relative_difference": 6.865844810066629e-11,
+   "match": true
+  },
+  "hull": {
+   "what": "Convex hull of every parcel, total area",
+   "heavydb_sql": "SELECT SUM(ST_Area(ST_ConvexHull(g))) FROM parcels_10000",
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_ConvexHull(ST_GeomFromWKB(p.g)))) FROM parcels p",
+   "heavydb_first": 0.11749961700024869,
+   "heavydb_runs": [
+    0.11527034000027925,
+    0.11441198399916175,
+    0.11669718599932821
+   ],
+   "heavydb_answer": 75384739.44869609,
+   "heavydb": 0.11527034000027925,
+   "cugeo_first": 0.014559965999978886,
+   "cugeo_runs": [
+    0.005941499999607913,
+    0.00545064700054354,
+    0.005422549999821058
+   ],
+   "cugeo_answer": 75384739.44869676,
+   "cugeo_query": 0.00545064700054354,
+   "cugeo_e2e": 0.19695068900000479,
+   "steps": {
+    "heavydb_export": 0.15664182599994092,
+    "convert_in": 0.031365359999654174,
+    "upload": 0.002801102999910654,
+    "query": 0.007624644000316039
+   },
+   "relative_difference": 8.895066277697972e-15,
+   "match": true
+  },
+  "intersection": {
+   "what": "Clip parcels to zones, total area",
+   "heavydb_sql": "SELECT SUM(ST_Area(ST_Intersection(p.g, z.g))) FROM parcels_10000 p, zones_10000 z WHERE ST_Intersects(p.g, z.g)",
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Intersection(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "heavydb_first": 0.964169777999814,
+   "heavydb_runs": [
+    0.9663543900005607,
+    0.9661653530001786,
+    0.9518477069996152
+   ],
+   "heavydb_answer": 26408078.23518654,
+   "heavydb": 0.9661653530001786,
+   "cugeo_first": 0.1376922690005813,
+   "cugeo_runs": [
+    0.016805258999738726,
+    0.016381413000090106,
+    0.01688309000019217
+   ],
+   "cugeo_answer": 26408078.23518764,
+   "cugeo_query": 0.016805258999738726,
+   "cugeo_e2e": 0.22774374599976,
+   "steps": {
+    "heavydb_export": 0.1756647209995208,
+    "convert_in": 0.03295470299963199,
+    "upload": 0.003443683000114106,
+    "query": 0.018011343000580382
+   },
+   "relative_difference": 4.161456309918047e-14,
+   "match": true
+  },
+  "union": {
+   "what": "Union each intersecting parcel and zone, total area",
+   "heavydb_sql": "SELECT SUM(ST_Area(ST_Union(p.g, z.g))) FROM parcels_10000 p, zones_10000 z WHERE ST_Intersects(p.g, z.g)",
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Union(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "heavydb_first": 1.235699281000052,
+   "heavydb_runs": [
+    1.3182305099999212,
+    1.247751044999859,
+    1.2331745710007453
+   ],
+   "heavydb_answer": 2369665161.808107,
+   "heavydb": 1.247751044999859,
+   "cugeo_first": 0.11039180100033263,
+   "cugeo_runs": [
+    0.08327360299972497,
+    0.06769887299924449,
+    0.06787795000036567
+   ],
+   "cugeo_answer": 2369665161.808111,
+   "cugeo_query": 0.06787795000036567,
+   "cugeo_e2e": 0.2310473549996459,
+   "steps": {
+    "heavydb_export": 0.1732530509998469,
+    "convert_in": 0.03260321100060537,
+    "upload": 0.003955250999752025,
+    "query": 0.019614214999819524
+   },
+   "relative_difference": 1.8110298843038186e-15,
+   "match": true
+  },
+  "difference": {
+   "what": "Subtract zones from parcels, total area",
+   "heavydb_sql": "SELECT SUM(ST_Area(ST_Difference(p.g, z.g))) FROM parcels_10000 p, zones_10000 z WHERE ST_Intersects(p.g, z.g)",
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Difference(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "heavydb_first": 0.9761838579997857,
+   "heavydb_runs": [
+    0.9805698509999274,
+    0.9706250380004349,
+    0.9716522039998381
+   ],
+   "heavydb_answer": 12397461.427853422,
+   "heavydb": 0.9716522039998381,
+   "cugeo_first": 0.06641886599936697,
+   "cugeo_runs": [
+    0.05693250100011937,
+    0.059372062999500486,
+    0.05778093600019929
+   ],
+   "cugeo_answer": 12397461.427853558,
+   "cugeo_query": 0.05778093600019929,
+   "cugeo_e2e": 0.23807970600137196,
+   "steps": {
+    "heavydb_export": 0.1827789879998818,
+    "convert_in": 0.033477458000561455,
+    "upload": 0.003914720000466332,
+    "query": 0.018944184000247333
+   },
+   "relative_difference": 1.096781762017574e-14,
+   "match": true
+  },
+  "dissolve": {
+   "what": "Merge the parcels touching each zone into one shape (HeavyDB has no aggregate union)",
+   "heavydb_sql": null,
+   "cugeo_sql": "SELECT SUM(ST_Area(u)) FROM (SELECT z.id, ST_Union(ST_GeomFromWKB(p.g)) AS u FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)) GROUP BY z.id) d",
+   "cugeo_first": 0.09688298900073278,
+   "cugeo_runs": [
+    0.0291559959996448,
+    0.027467583000543527,
+    0.024517780999303795
+   ],
+   "cugeo_answer": 37022083.88191073,
+   "cugeo_query": 0.027467583000543527,
+   "cugeo_e2e": 0.2442993309996382,
+   "steps": {
+    "heavydb_export": 0.17339367699969443,
+    "convert_in": 0.032904491999943275,
+    "upload": 0.003909535000275355,
+    "query": 0.033153569999740284
+   }
+  },
+  "intersects": {
+   "what": "Control: count parcel and zone pairs that intersect",
+   "heavydb_sql": "SELECT COUNT(*) FROM parcels_10000 p, zones_10000 z WHERE ST_Intersects(p.g, z.g)",
+   "cugeo_sql": "SELECT COUNT(*) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "heavydb_first": 0.9193330400003106,
+   "heavydb_runs": [
+    0.8974157949996879,
+    0.8997733510004764,
+    0.9017892370002301
+   ],
+   "heavydb_answer": 5591,
+   "heavydb": 0.8997733510004764,
+   "cugeo_first": 0.009105917999477242,
+   "cugeo_runs": [
+    0.005853105999449326,
+    0.005221626000093238,
+    0.004744829999253852
+   ],
+   "cugeo_answer": 5591,
+   "cugeo_query": 0.005221626000093238,
+   "cugeo_e2e": 0.21676489900255547,
+   "steps": {
+    "heavydb_export": 0.17103166100059752,
+    "convert_in": 0.032983235000756395,
+    "upload": 0.004221743000925926,
+    "query": 0.008528260000275623
+   },
+   "relative_difference": 0.0,
+   "match": true
+  },
+  "contains": {
+   "what": "Control: count points inside parcels",
+   "heavydb_sql": "SELECT COUNT(*) FROM pts_10000 q, parcels_10000 p WHERE ST_Contains(p.g, q.g)",
+   "cugeo_sql": "SELECT COUNT(*) FROM pts q JOIN parcels p ON ST_Contains(ST_GeomFromWKB(p.g), ST_GeomFromWKB(q.g))",
+   "heavydb_first": 0.06030833800014079,
+   "heavydb_runs": [
+    0.054123916999742505,
+    0.055996525999944424,
+    0.05601860899969324
+   ],
+   "heavydb_answer": 67662,
+   "heavydb": 0.055996525999944424,
+   "cugeo_first": 0.012278195000362757,
+   "cugeo_runs": [
+    0.0037514280002142186,
+    0.0031603249999534455,
+    0.0029626690002260148
+   ],
+   "cugeo_answer": 67792,
+   "cugeo_query": 0.0031603249999534455,
+   "cugeo_e2e": 0.3114182900008018,
+   "steps": {
+    "heavydb_export": 0.25470270799996797,
+    "convert_in": 0.04180770000039047,
+    "upload": 0.0048967160009851796,
+    "query": 0.0068741929999305285
+   },
+   "relative_difference": 0.0019213147704767817,
+   "match": true
+  }
+ },
+ "gpu_used_mb": 3073
+}

@@ -1,0 +1,53 @@
+{
+ "runs": {
+  "buffer-100000": {
+   "cugeo": 0.124,
+   "plain": 0.62,
+   "all": 2.2,
+   "gpu_peak_mib": 5960
+  },
+  "clip-100000": {
+   "cugeo": 0.151,
+   "plain": 0.549,
+   "all": 2.0,
+   "gpu_peak_mib": 5952
+  },
+  "buffer-1000000": {
+   "cugeo": 1.254,
+   "plain": 8.678,
+   "all": 11.5,
+   "gpu_peak_mib": 7002
+  },
+  "clip-1000000": {
+   "cugeo": 0.661,
+   "plain": 2.203,
+   "all": 4.3,
+   "gpu_peak_mib": 6270
+  },
+  "buffer-4000000": {
+   "cugeo": 5.703,
+   "plain": 37.771,
+   "all": 47.6,
+   "gpu_peak_mib": 7004
+  },
+  "clip-4000000": {
+   "cugeo": 1.178,
+   "plain": 2.565,
+   "all": 5.5,
+   "gpu_peak_mib": 6214
+  },
+  "buffer-9634452": {
+   "cugeo": 15.22,
+   "plain": 111.371,
+   "all": 131.3,
+   "gpu_peak_mib": 7004
+  },
+  "clip-9634452": {
+   "cugeo": 3.225,
+   "plain": 22.494,
+   "all": 31.0,
+   "gpu_peak_mib": 6622
+  }
+ },
+ "measured": "measured on 26 December 2026 on the computer this demo was made on"
+}

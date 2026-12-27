@@ -1,0 +1,97 @@
+{
+ "suffix": "100000",
+ "runs": 3,
+ "queries": {
+  "buffer": {
+   "what": "Buffer every parcel by 10 m, total area",
+   "heavydb_sql": "SELECT SUM(ST_Area(ST_Buffer(g, 10.0))) FROM parcels_100000",
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Buffer(ST_GeomFromWKB(p.g), 10.0))) FROM parcels p",
+   "heavydb_first": 7.555476381000517,
+   "heavydb_runs": [
+    7.587451678000434,
+    7.501805236999644,
+    7.555335181000373
+   ],
+   "heavydb_answer": 1053881432.4391283,
+   "heavydb": 7.555335181000373,
+   "cugeo_first": 0.3515696710001066,
+   "cugeo_runs": [
+    0.2249134599996978,
+    0.21918641899992508,
+    0.21339846800037776
+   ],
+   "cugeo_answer": 1053881432.46592,
+   "cugeo_query": 0.21918641899992508,
+   "cugeo_e2e": 2.543059281000751,
+   "steps": {
+    "heavydb_export": 1.7953675429998839,
+    "convert_in": 0.3678485679993173,
+    "upload": 0.011529835000146704,
+    "query": 0.30412970100042
+   },
+   "relative_difference": 2.5421922196772176e-11,
+   "match": true
+  },
+  "hull": {
+   "what": "Convex hull of every parcel, total area",
+   "heavydb_sql": "SELECT SUM(ST_Area(ST_ConvexHull(g))) FROM parcels_100000",
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_ConvexHull(ST_GeomFromWKB(p.g)))) FROM parcels p",
+   "heavydb_first": 1.1983668439997928,
+   "heavydb_runs": [
+    1.2000582800001212,
+    1.1491907849995187,
+    1.153536000000713
+   ],
+   "heavydb_answer": 755889392.9475809,
+   "heavydb": 1.153536000000713,
+   "cugeo_first": 0.09566940900003829,
+   "cugeo_runs": [
+    0.08234020300005795,
+    0.08726986700003181,
+    0.024790346999907342
+   ],
+   "cugeo_answer": 755889392.9475923,
+   "cugeo_query": 0.08234020300005795,
+   "cugeo_e2e": 2.4245346629995765,
+   "steps": {
+    "heavydb_export": 1.944739058999403,
+    "convert_in": 0.37037763799980894,
+    "upload": 0.0312965120001536,
+    "query": 0.09296382699994865
+   },
+   "relative_difference": 1.4982195296011477e-14,
+   "match": true
+  },
+  "contains": {
+   "what": "Control: count points inside parcels",
+   "heavydb_sql": "SELECT COUNT(*) FROM pts_100000 q, parcels_100000 p WHERE ST_Contains(p.g, q.g)",
+   "cugeo_sql": "SELECT COUNT(*) FROM pts q JOIN parcels p ON ST_Contains(ST_GeomFromWKB(p.g), ST_GeomFromWKB(q.g))",
+   "heavydb_first": 1.093678711999928,
+   "heavydb_runs": [
+    0.12873225600014848,
+    0.1312285489993883,
+    0.13037177800015343
+   ],
+   "heavydb_answer": 678413,
+   "heavydb": 0.13037177800015343,
+   "cugeo_first": 0.033039977999578696,
+   "cugeo_runs": [
+    0.006082771999899705,
+    0.005646892999720876,
+    0.005430369999885443
+   ],
+   "cugeo_answer": 679603,
+   "cugeo_query": 0.005646892999720876,
+   "cugeo_e2e": 3.6740441830006603,
+   "steps": {
+    "heavydb_export": 2.9530647020001197,
+    "convert_in": 0.4916999480001323,
+    "upload": 0.0854796420007915,
+    "query": 0.15632295199975488
+   },
+   "relative_difference": 0.0017540937452554712,
+   "match": true
+  }
+ },
+ "gpu_used_mb": 3409
+}

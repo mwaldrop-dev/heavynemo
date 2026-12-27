@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "image-search": {
+      "command": "wsl.exe",
+      "args": [
+        "-d", "Ubuntu-24.04", "-u", "root", "--exec",
+        "/opt/geonemo-search/agent-venv/bin/python",
+        "/mnt/c/HeavyNemo Project/image-search/agent/agent_server.py"
+      ]
+    }
+  }
+}

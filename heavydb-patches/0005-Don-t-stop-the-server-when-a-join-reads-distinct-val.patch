@@ -1,0 +1,32 @@
+From d65b73d920a355dc6817d14979ce4920416ee9c0 Mon Sep 17 00:00:00 2001
+From: mike <noreply@localhost>
+Date: Sat, 26 Dec 2026 09:29:19 -0500
+Subject: [PATCH 5/5] Don't stop the server when a join reads distinct values
+ from a function
+
+Joining a table to SELECT DISTINCT over a table function failed a check in
+is_distinct, which only expected joins and scans below the projection. Other
+nodes now count as not known to be distinct, so the DISTINCT step is kept.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ QueryEngine/RelAlgOptimizer.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/QueryEngine/RelAlgOptimizer.cpp b/QueryEngine/RelAlgOptimizer.cpp
+index dd84f8fb0..d3d53b6fb 100644
+--- a/QueryEngine/RelAlgOptimizer.cpp
++++ b/QueryEngine/RelAlgOptimizer.cpp
+@@ -1001,7 +1001,8 @@ bool is_distinct(const size_t input_idx, const RelAlgNode* node) {
+     }
+     return false;
+   }
+-  CHECK(dynamic_cast<const RelJoin*>(node) || dynamic_cast<const RelScan*>(node));
++  // Nothing is known about the values of other nodes, such as joins, scans, table
++  // functions and unions.
+   return false;
+ }
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,195 @@
+{
+ "listing": "outlines",
+ "source": "Overture Maps, release 2026-12-16.0",
+ "splits": 20,
+ "cases": [
+  {
+   "key": "quarry",
+   "name": "Quarries",
+   "one": "quarry",
+   "question": "Where are the quarries, and how many buildings are near them?",
+   "who": "County planners, and state mining and environment offices",
+   "way": "averaged",
+   "eye": [
+    21,
+    2,
+    2
+   ],
+   "totals": true,
+   "examples": [
+    19237,
+    17910,
+    25865,
+    4320,
+    17955,
+    25912,
+    25037,
+    240,
+    15900,
+    17788
+   ],
+   "sites": 55,
+   "scored": 26,
+   "hits": [
+    0.408,
+    0.24,
+    0.56
+   ],
+   "hits_outlines": [
+    0.6440000000000001,
+    0.44,
+    0.76
+   ],
+   "random_outlines": 0.011000000000000001,
+   "hits_averaged": [
+    0.408,
+    0.24,
+    0.56
+   ],
+   "hits_one": 0.1624,
+   "random": 0.0023,
+   "found100": 0.5997
+  },
+  {
+   "key": "industrial",
+   "name": "Industrial areas",
+   "one": "industrial area",
+   "question": "Where are the large industrial areas, and what is built around them?",
+   "who": "City planning, zoning and economic development",
+   "way": "largest",
+   "eye": [
+    21,
+    1,
+    3
+   ],
+   "totals": true,
+   "examples": [
+    27996,
+    21026,
+    26736,
+    25952,
+    25785,
+    24168,
+    28447,
+    27844,
+    25140,
+    18969
+   ],
+   "sites": 134,
+   "scored": 65,
+   "hits": [
+    0.374,
+    0.28,
+    0.48
+   ],
+   "hits_outlines": [
+    0.8540000000000001,
+    0.72,
+    0.96
+   ],
+   "random_outlines": 0.09890000000000002,
+   "hits_averaged": [
+    0.294,
+    0.08,
+    0.4
+   ],
+   "hits_one": 0.189,
+   "random": 0.0099,
+   "found100": 0.4465
+  },
+  {
+   "key": "farmland",
+   "name": "Farmland",
+   "one": "farmland",
+   "question": "Where is the open farmland?",
+   "who": "County agriculture and farmland preservation offices",
+   "way": "largest",
+   "eye": [
+    25,
+    0,
+    0
+   ],
+   "totals": false,
+   "examples": [
+    25224,
+    28219,
+    26171,
+    15658,
+    19389,
+    27587,
+    6450,
+    23086,
+    22089,
+    26809
+   ],
+   "sites": 411,
+   "scored": 204,
+   "hits": [
+    0.342,
+    0.2,
+    0.52
+   ],
+   "hits_outlines": [
+    0.93,
+    0.84,
+    1.0
+   ],
+   "random_outlines": 0.23720000000000002,
+   "hits_averaged": [
+    0.208,
+    0.08,
+    0.36
+   ],
+   "hits_one": 0.2164,
+   "random": 0.0258,
+   "found100": 0.1573
+  },
+  {
+   "key": "golf",
+   "name": "Golf courses",
+   "one": "golf course",
+   "question": "Where are the large golf courses?",
+   "who": "Parks, open space and water planners",
+   "way": "averaged",
+   "eye": [
+    25,
+    0,
+    0
+   ],
+   "totals": false,
+   "examples": [
+    25893,
+    6796,
+    10601,
+    4581,
+    17649,
+    15804,
+    8144,
+    22401,
+    19290,
+    17836
+   ],
+   "sites": 189,
+   "scored": 93,
+   "hits": [
+    0.658,
+    0.4,
+    0.8
+   ],
+   "hits_outlines": [
+    0.906,
+    0.68,
+    1.0
+   ],
+   "random_outlines": 0.058300000000000005,
+   "hits_averaged": [
+    0.658,
+    0.4,
+    0.8
+   ],
+   "hits_one": 0.3112,
+   "random": 0.0136,
+   "found100": 0.456
+  }
+ ]
+}

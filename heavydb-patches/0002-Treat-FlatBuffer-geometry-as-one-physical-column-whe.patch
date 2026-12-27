@@ -1,0 +1,33 @@
+From 109421ade0f74ffb0db2c56d4ddf92c63bbaa00f Mon Sep 17 00:00:00 2001
+From: mike <noreply@localhost>
+Date: Sat, 26 Dec 2026 08:33:26 -0500
+Subject: [PATCH 2/5] Treat FlatBuffer geometry as one physical column when
+ fetching
+
+Returning a table function's polygons in GPU mode, or passing them to another
+function, failed a check in fetchChunks and stopped the server.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ QueryEngine/Execute.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/QueryEngine/Execute.cpp b/QueryEngine/Execute.cpp
+index ac1f7eec9..e8b52a5bb 100644
+--- a/QueryEngine/Execute.cpp
++++ b/QueryEngine/Execute.cpp
+@@ -7850,7 +7850,10 @@ FetchResult Executor::fetchChunks(
+         CHECK_GE(info.local_col_id, 0);
+         const auto& target_type = ra_exe_unit.target_exprs[target_idx]->get_type_info();
+         const auto physical_column_count =
+-            target_type.is_geometry() ? target_type.get_physical_coord_cols() : 1;
++            // FlatBuffer storage, such as a table function's output, is one column.
++            target_type.is_geometry() && !target_type.usesFlatBuffer()
++                ? target_type.get_physical_coord_cols()
++                : 1;
+         CHECK_GT(physical_column_count, 0);
+         for (int physical_column_idx = 0; physical_column_idx < physical_column_count;
+              ++physical_column_idx) {
+-- 
+2.43.0
+

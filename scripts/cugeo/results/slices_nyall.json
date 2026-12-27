@@ -1,0 +1,7 @@
+{
+ "note": "cuGeo compute seconds on parcels_nyall in two slices of 5,000,000, 8.8 GB limit; first run is the warm-up. Copied from the console output of 2026-12-25. HeavyDB and GEOS times are in scale_*_nyall.json and geos_nyall.json.",
+ "intersects":   {"runs": [0.697, 0.201, 0.200, 0.202], "difference_from_heavydb": 0.0},
+ "intersection": {"runs": [0.677, 0.641, 0.639, 0.638], "difference_from_heavydb": 9.9e-10},
+ "union":        {"runs": [5.803, 5.742, 5.873, 5.902], "difference_from_heavydb": 5.1e-12},
+ "difference":   {"runs": [0.595, 0.722, 0.726, 0.732], "difference_from_heavydb": 2.1e-08}
+}

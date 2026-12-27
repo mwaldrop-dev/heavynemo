@@ -1,0 +1,23 @@
+/* Use cases: questions for planners and their review list. Blue = known site, orange dashes = none, always with the words. */
+.pickers h2 { margin:16px 0 6px; }
+#caselist { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+#caselist button { text-align:left; font-weight:600; padding:8px 10px; } #caselist button[aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+#caselist small { display:block; font-weight:400; font-size:12px; line-height:1.3; color:var(--soft); margin-top:2px; } #caselist button[aria-pressed=true] small { color:inherit; }
+#cresult h2:focus { outline:none; }
+.mark { display:inline-flex; align-items:center; gap:7px; } .mark i { width:13px; height:13px; flex:none; border:2px solid var(--hit); background:var(--hit-fill); }
+.mark.m1 i { background:none; } .mark.m0 i { border:2px dashed var(--drop); background:none; }
+#world .hit.m1 { fill:none; } #world .hit.m0 { stroke:var(--drop); fill:none; stroke-dasharray:6 4; } #world .hit.on { stroke:var(--mark); stroke-dasharray:none; } #world .hit.off { opacity:.25; }
+.tally { display:grid; gap:4px; margin:0 0 10px; padding:0; list-style:none; }
+#cfilter { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; } #cfilter button[aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600; }
+#cview { background:var(--wash); border-radius:8px; padding:10px 12px 12px; margin:0 0 12px; }
+#cview .step { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; } #cview .step button { min-width:88px; }
+#cview .one { display:grid; grid-template-columns:172px minmax(0,1fr); gap:12px; } #cview img { width:172px; height:172px; border-radius:6px; display:block; }
+#cview .one p { margin:0 0 5px; font-size:14px; } #cview .one b { font-variant-numeric:tabular-nums; }
+#clist { max-height:260px; overflow-y:auto; border:1px solid var(--line); border-radius:6px; margin-bottom:10px; }
+#clist table { font-size:13px; } #clist th { position:sticky; top:0; background:var(--card); text-align:left; font-weight:600; color:var(--soft); padding:5px 8px; } #clist td { padding:0 8px; text-align:left; }
+#clist :is(th,td):nth-child(n+3) { text-align:right; font-variant-numeric:tabular-nums; } #clist tr[aria-current] td { background:var(--hover); }
+#clist td button { border:0; background:none; padding:5px 0; font-size:13px; font-weight:600; text-decoration:underline; }
+#csave { display:inline-block; border:1px solid var(--edge); background:var(--card); color:var(--ink); border-radius:6px; padding:7px 12px; text-decoration:none; } #csave:hover { background:var(--hover); } #csave:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.worth p { margin:0 0 8px; font-size:14px; }
+#hbody .ten { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; } #hbody .ten img { width:100%; aspect-ratio:1; display:block; border-radius:4px; border:2px solid var(--pick); }
+@media (max-width:420px) { #cview .one { grid-template-columns:1fr; } #cview img { width:100%; height:auto; } }

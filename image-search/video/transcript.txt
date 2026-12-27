@@ -1,0 +1,83 @@
+What the captions say, with the time each one appears.
+
+0:00  (card)
+      GeoNeMo – Open Geospatial Toolkit
+      Enables agentic geospatial application development along with GPU processing acceleration of the pipeline.
+0:08  (card)
+      Demo example: land use analysis
+
+EXAMPLE
+0:11  This demo imagines an analyst looking for land use opportunities, using satellite imagery and other data.
+      Satellite imagery the New York area
+      Other data buildings and land use
+      Analyst looks for land use opportunities
+0:18  There is already a HeavyDB database for the geospatial data.
+      Satellite imagery the New York area
+      Other data buildings and land use
+      Analyst looks for land use opportunities
+      HeavyDB the existing database
+0:23  Parts of the GeoNeMo toolkit are added. The aim is fast, interactive analysis for people or AI agents.
+      Satellite imagery the New York area
+      Other data buildings and land use
+      Analyst or agent looks for land use opportunities
+      HeavyDB the existing database
+      GeoNeMo toolkit image pipeline, and cuGeo for geometry on the GPU
+0:31  (card)
+      Where are the quarries, and how many buildings are near them?
+
+THE QUESTION
+0:36  The analyst picks a question: quarries. This is the live page, in real time.
+0:42  The answer took 0.6 seconds: 25 places, with 7,972 buildings in them or within 500 m.
+0:51  The analyst steps through the places, one at a time.
+0:59  These are leads to check. Some of them are wrong.
+1:05  (card)
+      How it works
+
+HOW IT WORKS
+1:08  Beforehand, GeoNeMo's pipeline and the Clay model turn each square of the image into numbers, like a fingerprint.
+1:17  Then HeavyDB ranks all 28,524 squares with SQL. Bright squares look most like known quarries.
+1:26  Next, HeavyDB calls cuGeo to find the buildings within 500 m of each match. They are orange on the map.
+1:35  Last, the matches are compared with a public map: 20 are on it, and 5 are not.
+1:42  (card)
+      The parts
+
+THE PARTS
+1:46  Use the parts you need. Bring your own database.
+1:52  GeoNeMo and cuGeo provide the tools around the database. Clay is an open model.
+2:00  HeavyDB was already there. It needed code changes to use cuGeo.
+2:07  (card)
+      cuGeo: GPU acceleration
+      Even with a modest machine, you can see some of the impact.
+
+CUGEO SPEED TEST
+2:11  cuGeo provides GPU acceleration of the core geospatial processing for the database.
+2:17  The test: draw a 10 m outline around every building, with and without cuGeo.
+2:24  With cuGeo, the GPU does the geometry. Without it, the CPU does. This is one laptop, with one run each.
+2:33  First, 100,000 buildings, in real time.
+2:38  0.15 s with cuGeo, 0.61 s without: 4.1 times faster.
+2:44  Now all 9,634,452 buildings. The recording is sped up, and the page's clock shows the real time.
+2:56  21.5 s with cuGeo, 1 min 53 s without: 5.3 times faster.
+3:04  This test is almost all geometry. In the quarry question, HeavyDB did most of the work.
+3:11  (card)
+      Data sources
+
+DATA SOURCES
+3:14  The image is one Sentinel-2 satellite scene from November 2026. It is what the demo searches.
+3:22  Overture Maps, a public map, supplies the buildings to count and the land use outlines to compare with.
+3:29  Overture Maps, a public map, supplies the buildings to count and the land use outlines to compare with.
+3:34  (card)
+      Credits
+      cuGeo functions in HeavyDB: build on public pull request 1115 by mflaxman10, with local changes.
+      Model: Clay v1.5 by the Clay project, Apache 2.0.
+      Satellite image: Contains modified Copernicus Sentinel data 2026.
+      Buildings and land use: © OpenStreetMap contributors, Overture Maps Foundation, Microsoft, Esri Community Maps contributors (ODbL, CC BY 4.0).
+      Independent prototype. Not made or endorsed by NVIDIA. HeavyDB, cuGeo and GeoNeMo are NVIDIA open-source projects.
+3:48  (card)
+      More information
+      NVIDIA technical blog developer.nvidia.com/blog/nvidia-space-computing-platform-expands-computing-in-orbit- and-accelerates-geospatial-agents/
+      GeoNeMo announcement blogs.nvidia.com/blog/geonemo-open-toolkit/
+      NVIDIA space computing nvidia.com/en-us/edge-computing/space-computing/
+      GeoNeMo github.com/NVIDIA/GeoNeMo
+      cuGeo github.com/NVIDIA/cuGeo
+      HeavyDB github.com/heavyai/heavydb
+      

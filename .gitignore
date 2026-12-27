@@ -1,0 +1,28 @@
+# Secrets and local settings
+*.pem
+*.key
+.env
+.mcp.json
+.claude/
+immerse-web.conf
+
+# Large files: in Releases, or made again (docs/BUILD.md)
+/kit/out/
+/kit/results*/
+*.mp4
+*.parquet
+*.npy
+*.ckpt
+
+# Bridge records: not used, see AGENTS.md
+/image-search/use-cases/bridges/
+
+# Older copies kept on the laptop
+/image-search-next/
+/image-search/before-*/
+/image-search/with-bridges-*/
+/image-search/demo-before-*/
+/image-search/video/drafts/
+
+__pycache__/
+*.pyc

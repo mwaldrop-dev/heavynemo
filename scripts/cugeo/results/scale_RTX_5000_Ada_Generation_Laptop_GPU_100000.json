@@ -1,0 +1,380 @@
+{
+ "n": 100000,
+ "gpu": "NVIDIA RTX 5000 Ada Generation Laptop GPU",
+ "gpu_memory_mb": "16376",
+ "queries": {
+  "buffer": {
+   "what": "Buffer every parcel by 10 m, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 0.9731043629999476,
+    "answer": 1053881432.4391339,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 7.553557480000563,
+      "runs": [
+       7.602105590999599,
+       7.536104038000303,
+       7.4683208380001815
+      ],
+      "median": 7.536104038000303,
+      "answer": 1053881432.4391283,
+      "sql": "SELECT SUM(ST_Area(ST_Buffer(g, 10.0))) FROM parcels_100000"
+     },
+     "cpu_split": {
+      "first": 0.9630028940000557,
+      "runs": [
+       0.959518721000677,
+       0.9731043629999476,
+       0.9859246989999519
+      ],
+      "median": 0.9731043629999476,
+      "answer": 1053881432.4391339,
+      "sql": "SELECT SUM(ST_Area(ST_Buffer(g, 10.0))) FROM parcels_100000_f"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Buffer(ST_GeomFromWKB(p.g), 10.0))) FROM parcels p",
+   "batches": 1,
+   "compute": 0.21719255300013174,
+   "compute_first": 0.5629555540017463,
+   "compute_runs": [
+    0.21519365800122614,
+    0.2189133279989619,
+    0.21719255300013174
+   ],
+   "answer": 1053881432.46592,
+   "end_to_end": 1.8353319029993145,
+   "gpu_used_mb": "5923",
+   "difference": 2.5416605814457647e-11,
+   "compute_gain": 4.4803762815908215,
+   "end_to_end_gain": 0.5302062048884414
+  },
+  "hull": {
+   "what": "Convex hull of every parcel, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 0.6018805359999533,
+    "answer": 755889392.9476025,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 1.1753013749994352,
+      "runs": [
+       1.1734175689998665,
+       1.1649562399998104,
+       1.1592474140006743
+      ],
+      "median": 1.1649562399998104,
+      "answer": 755889392.9475809,
+      "sql": "SELECT SUM(ST_Area(ST_ConvexHull(g))) FROM parcels_100000"
+     },
+     "cpu_split": {
+      "first": 0.6107857999995758,
+      "runs": [
+       0.6087851889997182,
+       0.6018805359999533,
+       0.5979876329993203
+      ],
+      "median": 0.6018805359999533,
+      "answer": 755889392.9476025,
+      "sql": "SELECT SUM(ST_Area(ST_ConvexHull(g))) FROM parcels_100000_f"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_ConvexHull(ST_GeomFromWKB(p.g)))) FROM parcels p",
+   "batches": 1,
+   "compute": 0.01260758500029624,
+   "compute_first": 0.015069561999553116,
+   "compute_runs": [
+    0.01304551400062337,
+    0.01260758500029624,
+    0.012461443000574945
+   ],
+   "answer": 755889392.9475923,
+   "end_to_end": 1.630746934999479,
+   "gpu_used_mb": "5923",
+   "difference": 1.3562829425862636e-14,
+   "compute_gain": 47.73955805063467,
+   "end_to_end_gain": 0.3690827332446561
+  },
+  "intersection": {
+   "what": "Clip parcels to zones, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 0.9817824559995643,
+    "answer": 264706891.90430033,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 9.531423788999746,
+      "runs": [
+       8.84088736600006,
+       8.806900879999375,
+       8.8844874790002
+      ],
+      "median": 8.84088736600006,
+      "answer": 264706891.90429994,
+      "sql": "SELECT SUM(ST_Area(ST_Intersection(p.g, z.g))) FROM parcels_100000 p, zones_100000 z WHERE ST_Intersects(p.g, z.g)"
+     },
+     "cpu_split": {
+      "first": 0.9705285719992389,
+      "runs": [
+       0.9817824559995643,
+       0.9868866790002357,
+       0.971876615999463
+      ],
+      "median": 0.9817824559995643,
+      "answer": 264706891.90430033,
+      "sql": "SELECT SUM(ST_Area(ST_Intersection(p.g, z.g))) FROM parcels_100000_f p, zones_100000_f z WHERE ST_Intersects(p.g, z.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Intersection(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "batches": 1,
+   "compute": 0.05289441300010367,
+   "compute_first": 0.05649244699998235,
+   "compute_runs": [
+    0.05347200299911492,
+    0.05289441300010367,
+    0.05161926199980371
+   ],
+   "answer": 264706891.9042988,
+   "end_to_end": 1.740019813998515,
+   "gpu_used_mb": "5923",
+   "difference": 5.741892214585626e-15,
+   "compute_gain": 18.561174995885484,
+   "end_to_end_gain": 0.5642363656442835
+  },
+  "union": {
+   "what": "Union each intersecting parcel and zone, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 1.2671797340008197,
+    "answer": 23724508973.392216,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 12.048122863000572,
+      "runs": [
+       11.792553702999612,
+       11.793928402001256
+      ],
+      "median": 11.793241052500434,
+      "answer": 23724508973.39172,
+      "sql": "SELECT SUM(ST_Area(ST_Union(p.g, z.g))) FROM parcels_100000 p, zones_100000 z WHERE ST_Intersects(p.g, z.g)"
+     },
+     "cpu_split": {
+      "first": 1.2620613019989833,
+      "runs": [
+       1.2431508570007281,
+       1.2671797340008197,
+       1.3239633510002022
+      ],
+      "median": 1.2671797340008197,
+      "answer": 23724508973.392216,
+      "sql": "SELECT SUM(ST_Area(ST_Union(p.g, z.g))) FROM parcels_100000_f p, zones_100000_f z WHERE ST_Intersects(p.g, z.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Union(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "batches": 1,
+   "compute": 0.09483092199843668,
+   "compute_first": 0.0962797190004494,
+   "compute_runs": [
+    0.09483092199843668,
+    0.09626462000051106,
+    0.09379053399970871
+   ],
+   "answer": 23724508973.39233,
+   "end_to_end": 1.781956322996848,
+   "gpu_used_mb": "5923",
+   "difference": 4.823742320530178e-15,
+   "compute_gain": 13.36251622673994,
+   "end_to_end_gain": 0.7111171680514086
+  },
+  "difference": {
+   "what": "Subtract zones from parcels, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 0.9749312509993615,
+    "answer": 125351396.97641006,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 9.038452460999906,
+      "runs": [
+       8.426505343999452,
+       8.431156235999879,
+       8.407908606999626
+      ],
+      "median": 8.426505343999452,
+      "answer": 125351396.97641002,
+      "sql": "SELECT SUM(ST_Area(ST_Difference(p.g, z.g))) FROM parcels_100000 p, zones_100000 z WHERE ST_Intersects(p.g, z.g)"
+     },
+     "cpu_split": {
+      "first": 0.9464021029998548,
+      "runs": [
+       0.9889127480000752,
+       0.9532939839991741,
+       0.9749312509993615
+      ],
+      "median": 0.9749312509993615,
+      "answer": 125351396.97641006,
+      "sql": "SELECT SUM(ST_Area(ST_Difference(p.g, z.g))) FROM parcels_100000_f p, zones_100000_f z WHERE ST_Intersects(p.g, z.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Difference(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "batches": 1,
+   "compute": 0.051693167000848916,
+   "compute_first": 0.053464804999748594,
+   "compute_runs": [
+    0.05360031300006085,
+    0.051321816001291154,
+    0.051693167000848916
+   ],
+   "answer": 125351396.97638708,
+   "end_to_end": 1.7388185679992603,
+   "gpu_used_mb": "5923",
+   "difference": 1.83305420722493e-13,
+   "compute_gain": 18.859963657930862,
+   "end_to_end_gain": 0.5606860134471351
+  },
+  "dissolve": {
+   "what": "Merge the parcels touching each zone into one shape (HeavyDB has no aggregate union)",
+   "heavydb": null,
+   "cugeo_sql": "SELECT SUM(ST_Area(u)) FROM (SELECT z.id, ST_Union(ST_GeomFromWKB(p.g)) AS u FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)) GROUP BY z.id) d",
+   "batches": 1,
+   "compute": 0.05908518000069307,
+   "compute_first": 0.07583170099860581,
+   "compute_runs": [
+    0.05908518000069307,
+    0.05951540200112504,
+    0.058479108000028646
+   ],
+   "answer": 371741211.1678343,
+   "end_to_end": 1.7462105809991044,
+   "gpu_used_mb": "5927"
+  },
+  "intersects": {
+   "what": "Control: count parcel and zone pairs that intersect",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 0.6430699360007566,
+    "answer": 56097,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 2.204181917999449,
+      "runs": [
+       1.4280815900001471,
+       1.4282733580002969,
+       1.4263308019999386
+      ],
+      "median": 1.4280815900001471,
+      "answer": 56097,
+      "sql": "SELECT COUNT(*) FROM parcels_100000 p, zones_100000 z WHERE ST_Intersects(p.g, z.g)"
+     },
+     "cpu_split": {
+      "first": 0.6174584800010052,
+      "runs": [
+       0.6430699360007566,
+       0.649005290999412,
+       0.6368581679998897
+      ],
+      "median": 0.6430699360007566,
+      "answer": 56097,
+      "sql": "SELECT COUNT(*) FROM parcels_100000_f p, zones_100000_f z WHERE ST_Intersects(p.g, z.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT COUNT(*) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "batches": 1,
+   "compute": 0.016072592999989865,
+   "compute_first": 0.01818690899926878,
+   "compute_runs": [
+    0.016072592999989865,
+    0.015924262999760685,
+    0.016164604001460248
+   ],
+   "answer": 56097,
+   "end_to_end": 1.7031979939984012,
+   "gpu_used_mb": "5927",
+   "difference": 0.0,
+   "compute_gain": 40.01034157967928,
+   "end_to_end_gain": 0.3775661656875814
+  },
+  "contains": {
+   "what": "Control: count points inside parcels",
+   "heavydb": {
+    "best_mode": "gpu_one_fragment",
+    "best": 0.1334472079997795,
+    "answer": 678413,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 0.998396421000507,
+      "runs": [
+       0.1334472079997795,
+       0.12646485999903234,
+       0.13456850399961695
+      ],
+      "median": 0.1334472079997795,
+      "answer": 678413,
+      "sql": "SELECT COUNT(*) FROM pts_100000 q, parcels_100000 p WHERE ST_Contains(p.g, q.g)"
+     },
+     "cpu_split": {
+      "first": 1.5153578559984453,
+      "runs": [
+       0.8603208450003876,
+       0.8664916999987327,
+       0.8538501450002514
+      ],
+      "median": 0.8603208450003876,
+      "answer": 678413,
+      "sql": "SELECT COUNT(*) FROM pts_100000 q, parcels_100000_f p WHERE ST_Contains(p.g, q.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT COUNT(*) FROM pts q JOIN parcels p ON ST_Contains(ST_GeomFromWKB(p.g), ST_GeomFromWKB(q.g))",
+   "batches": 1,
+   "compute": 0.005313882000336889,
+   "compute_first": 0.007737801999610383,
+   "compute_runs": [
+    0.005601812999884714,
+    0.005313882000336889,
+    0.005293664000419085
+   ],
+   "answer": 679603,
+   "end_to_end": 2.7257721679980023,
+   "gpu_used_mb": "5927",
+   "difference": 0.0017540937452554712,
+   "compute_gain": 25.112941535269172,
+   "end_to_end_gain": 0.04895757964165892
+  }
+ },
+ "layers": {
+  "parcels": {
+   "rows": 100000,
+   "steps": {
+    "export": 1.2147193549990334,
+    "convert": 0.3511900390003575,
+    "upload": 0.052229955999791855
+   },
+   "seconds": 1.6181393499991827
+  },
+  "zones": {
+   "rows": 1000,
+   "steps": {
+    "export": 0.055931703000169364,
+    "convert": 0.009152373999313568,
+    "upload": 0.003901973999745678
+   },
+   "seconds": 0.06898605099922861
+  },
+  "pts": {
+   "rows": 1000000,
+   "steps": {
+    "export": 0.9699247389980883,
+    "convert": 0.10573752500022238,
+    "upload": 0.026656672000171966
+   },
+   "seconds": 1.1023189359984826
+  }
+ }
+}

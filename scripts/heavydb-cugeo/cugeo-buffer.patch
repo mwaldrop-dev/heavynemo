@@ -1,0 +1,1912 @@
+From d5d2a3fed0a214e2e1fb2c2cc13a9524b30edaa1 Mon Sep 17 00:00:00 2001
+From: mike <mike@localhost>
+Date: Fri, 25 Dec 2026 21:15:36 -0500
+Subject: [PATCH 1/6] Prototype: cugeo_buffer table function backed by cuGeo
+
+cugeo_buffer(CURSOR(SELECT id, geom ...), distance) buffers a whole column on the GPU
+through libcugeo_bridge.so, which is loaded with dlopen on first use.
+
+HeavyDB now uses the device's primary CUDA context, so both share one GPU session.
+ST_Area and ST_Perimeter, and GPU-mode projection, now accept polygons returned by a
+table function; both aborted the server before.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+---
+ CudaMgr/CudaMgr.cpp                           |  15 +-
+ QueryEngine/ArrayOps.cpp                      |  47 +++
+ QueryEngine/CMakeLists.txt                    |   2 +
+ QueryEngine/Execute.cpp                       |   5 +-
+ QueryEngine/GeoOperators/AreaPerimeter.h      |  18 +-
+ QueryEngine/NativeCodegen.cpp                 |   2 +
+ .../SystemFunctions/CuGeoTableFunctions.cpp   | 295 ++++++++++++++++++
+ .../SystemFunctions/CuGeoTableFunctions.h     |  35 +++
+ .../SystemFunctions/cugeo_bridge.h            |  52 +++
+ .../TableFunctions/TableFunctionsFactory.cpp  |   1 +
+ 10 files changed, 461 insertions(+), 11 deletions(-)
+ create mode 100755 QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
+ create mode 100755 QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.h
+ create mode 100755 QueryEngine/TableFunctions/SystemFunctions/cugeo_bridge.h
+
+diff --git a/CudaMgr/CudaMgr.cpp b/CudaMgr/CudaMgr.cpp
+index 77aa86be1..308c2ec0a 100644
+--- a/CudaMgr/CudaMgr.cpp
++++ b/CudaMgr/CudaMgr.cpp
+@@ -121,7 +121,7 @@ CudaMgr::~CudaMgr() {
+     device_memory_allocation_map_ = nullptr;
+ 
+     for (int d = 0; d < device_count_; ++d) {
+-      checkError(cuCtxDestroy(device_contexts_[d]));
++      checkError(cuDevicePrimaryCtxRelease(device_properties_[d].device));
+     }
+   } catch (const CudaErrorException& e) {
+     if (e.getStatus() == CUDA_ERROR_DEINITIALIZED) {
+@@ -1352,20 +1352,17 @@ void CudaMgr::createDeviceContexts() {
+   CHECK_EQ(device_contexts_.size(), size_t(0));
+   device_contexts_.resize(device_count_);
+   for (int d = 0; d < device_count_; ++d) {
+-#if defined(CUDA_VERSION) && CUDA_VERSION >= 13000
+-    CUresult status = cuCtxCreate(
+-        &device_contexts_[d], nullptr, CU_CTX_MAP_HOST, device_properties_[d].device);
+-#else
++    // Use the device's primary context, which the CUDA runtime also uses, so that libraries
++    // such as cuGeo running in this process share device memory with HeavyDB.
+     CUresult status =
+-        cuCtxCreate(&device_contexts_[d], CU_CTX_MAP_HOST, device_properties_[d].device);
+-#endif
++        cuDevicePrimaryCtxRetain(&device_contexts_[d], device_properties_[d].device);
+     if (status != CUDA_SUCCESS) {
+       // this is called from destructor so we need
+       // to clean up
+       // destroy all contexts up to this point
+-      for (int destroy_id = 0; destroy_id <= d; ++destroy_id) {
++      for (int destroy_id = 0; destroy_id < d; ++destroy_id) {
+         try {
+-          checkError(cuCtxDestroy(device_contexts_[destroy_id]));
++          checkError(cuDevicePrimaryCtxRelease(device_properties_[destroy_id].device));
+         } catch (const CudaErrorException& e) {
+           LOG(ERROR) << "Failed to destroy CUDA context for device ID " << destroy_id
+                      << " with " << e.what()
+diff --git a/QueryEngine/ArrayOps.cpp b/QueryEngine/ArrayOps.cpp
+index 4d90090a6..c3df7a417 100644
+--- a/QueryEngine/ArrayOps.cpp
++++ b/QueryEngine/ArrayOps.cpp
+@@ -13,6 +13,7 @@
+ #include "../Shared/funcannotations.h"
+ #include "../Utils/ChunkIter.h"
+ #include "TypePunning.h"
++#include "Utils/FlatBuffer.h"
+ 
+ #include <boost/preprocessor/seq/for_each_product.hpp>
+ 
+@@ -52,6 +53,52 @@ extern "C" DEVICE RUNTIME_EXPORT int32_t array_size_1_nullable(int8_t* chunk_ite
+   return ad.is_null ? null_val : 1;
+ }
+ 
++// Physical buffers of a POLYGON or MULTIPOLYGON row held in FlatBuffer storage, such as a
++// table function's output. component: 0 coordinates (size in bytes), 1 ring sizes, 2 rings
++// per polygon (sizes in elements), as the chunk accessors above return for table columns.
++DEVICE ALWAYS_INLINE bool flatbuffer_geo_component(int8_t* flatbuffer,
++                                                   const uint64_t row_pos,
++                                                   const int32_t component,
++                                                   int8_t*& buff,
++                                                   int32_t& size) {
++  FlatBufferManager m{flatbuffer};
++  FlatBufferManager::NestedArrayItem<3> item;
++  if (m.getItem<3>(static_cast<int64_t>(row_pos), item) !=
++          FlatBufferManager::Status::Success ||
++      item.is_null) {
++    return false;
++  }
++  if (component == 0) {
++    buff = item.values;
++    size = item.nof_values * static_cast<int32_t>(m.getValueSize());
++  } else {
++    // A polygon has only ring sizes; a multipolygon has rings per polygon before them.
++    const int32_t level = item.nof_sizes == 2 && component == 1 ? 1 : 0;
++    buff = reinterpret_cast<int8_t*>(item.sizes_buffers[level]);
++    size = item.sizes_lengths[level];
++  }
++  return true;
++}
++
++extern "C" DEVICE RUNTIME_EXPORT int8_t* flatbuffer_geo_buff(int8_t* flatbuffer,
++                                                             const uint64_t row_pos,
++                                                             const int32_t component) {
++  int8_t* buff{nullptr};
++  int32_t size{0};
++  flatbuffer_geo_component(flatbuffer, row_pos, component, buff, size);
++  return buff;
++}
++
++extern "C" DEVICE RUNTIME_EXPORT int32_t flatbuffer_geo_size(int8_t* flatbuffer,
++                                                             const uint64_t row_pos,
++                                                             const int32_t component,
++                                                             const int32_t null_val) {
++  int8_t* buff{nullptr};
++  int32_t size{0};
++  return flatbuffer_geo_component(flatbuffer, row_pos, component, buff, size) ? size
++                                                                              : null_val;
++}
++
+ extern "C" DEVICE RUNTIME_EXPORT bool array_is_null(int8_t* chunk_iter_,
+                                                     const uint64_t row_pos) {
+   ChunkIter* chunk_iter = reinterpret_cast<ChunkIter*>(chunk_iter_);
+diff --git a/QueryEngine/CMakeLists.txt b/QueryEngine/CMakeLists.txt
+index 2e00917a7..3c41109ec 100644
+--- a/QueryEngine/CMakeLists.txt
++++ b/QueryEngine/CMakeLists.txt
+@@ -270,6 +270,8 @@ if(ENABLE_SYSTEM_TFS)
+   list(APPEND TABLE_FUNCTION_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/TableFunctions/SystemFunctions/SimilarityTableFunctions.hpp)
+   list(APPEND TABLE_FUNCTION_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/TableFunctions/SystemFunctions/MLTableFunctions.hpp)
+   list(APPEND TABLE_FUNCTION_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/TableFunctions/SystemFunctions/GDALTableFunctions.hpp)
++  list(APPEND TABLE_FUNCTION_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/TableFunctions/SystemFunctions/CuGeoTableFunctions.h)
++  list(APPEND query_engine_source_files ${CMAKE_CURRENT_SOURCE_DIR}/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp)
+   list(APPEND TABLE_FUNCTION_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/TableFunctions/SystemFunctions/CrossSectionTableFunctions.hpp)
+   list(APPEND query_engine_source_files ${CMAKE_CURRENT_SOURCE_DIR}/../ThirdParty/kdtree-cpp/kdtree.cpp)
+   list(APPEND TABLE_FUNCTION_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/../ThirdParty/kdtree-cpp/kdtree.hpp)
+diff --git a/QueryEngine/Execute.cpp b/QueryEngine/Execute.cpp
+index ac1f7eec9..e8b52a5bb 100644
+--- a/QueryEngine/Execute.cpp
++++ b/QueryEngine/Execute.cpp
+@@ -7850,7 +7850,10 @@ FetchResult Executor::fetchChunks(
+         CHECK_GE(info.local_col_id, 0);
+         const auto& target_type = ra_exe_unit.target_exprs[target_idx]->get_type_info();
+         const auto physical_column_count =
+-            target_type.is_geometry() ? target_type.get_physical_coord_cols() : 1;
++            // FlatBuffer storage, such as a table function's output, is one column.
++            target_type.is_geometry() && !target_type.usesFlatBuffer()
++                ? target_type.get_physical_coord_cols()
++                : 1;
+         CHECK_GT(physical_column_count, 0);
+         for (int physical_column_idx = 0; physical_column_idx < physical_column_count;
+              ++physical_column_idx) {
+diff --git a/QueryEngine/GeoOperators/AreaPerimeter.h b/QueryEngine/GeoOperators/AreaPerimeter.h
+index a19f9a63d..5a0bad4a8 100644
+--- a/QueryEngine/GeoOperators/AreaPerimeter.h
++++ b/QueryEngine/GeoOperators/AreaPerimeter.h
+@@ -39,7 +39,23 @@ class AreaPerimeter : public Codegen {
+ 
+     std::vector<llvm::Value*> operand_lvs;
+     // iterate over column inputs
+-    if (dynamic_cast<const Analyzer::ColumnVar*>(operand)) {
++    if (dynamic_cast<const Analyzer::ColumnVar*>(operand) && operand_ti.usesFlatBuffer()) {
++      // The whole row, such as a table function's output, is in one buffer.
++      CHECK_EQ(arg_lvs.size(), size_t(1));
++      for (int i = 0; i < operand_ti.get_physical_coord_cols(); i++) {
++        operand_lvs.push_back(
++            cgen_state->emitExternalCall("flatbuffer_geo_buff",
++                                         llvm::Type::getInt8PtrTy(cgen_state->context_),
++                                         {arg_lvs[0], pos_lvs.front(), cgen_state->llInt(i)}));
++        operand_lvs.push_back(cgen_state->emitExternalCall(
++            "flatbuffer_geo_size",
++            get_int_type(32, cgen_state->context_),
++            {arg_lvs[0],
++             pos_lvs.front(),
++             cgen_state->llInt(i),
++             cgen_state->llInt(static_cast<int32_t>(inline_int_null_value<int32_t>()))}));
++      }
++    } else if (dynamic_cast<const Analyzer::ColumnVar*>(operand)) {
+       for (size_t i = 0; i < arg_lvs.size(); i++) {
+         auto lv = arg_lvs[i];
+         operand_lvs.push_back(
+diff --git a/QueryEngine/NativeCodegen.cpp b/QueryEngine/NativeCodegen.cpp
+index 4f2a28cb4..c14980f92 100644
+--- a/QueryEngine/NativeCodegen.cpp
++++ b/QueryEngine/NativeCodegen.cpp
+@@ -955,6 +955,8 @@ declare i8* @segmented_column_ptr(i8*, i64, i64);
+ declare i32 @array_size(i8*, i64, i32);
+ declare i32 @array_size_nullable(i8*, i64, i32, i32);
+ declare i32 @array_size_1_nullable(i8*, i64, i32);
++declare i8* @flatbuffer_geo_buff(i8*, i64, i32);
++declare i32 @flatbuffer_geo_size(i8*, i64, i32, i32);
+ declare i32 @fast_fixlen_array_size(i8*, i32);
+ declare i1 @array_is_null(i8*, i64);
+ declare i1 @point_coord_array_is_null(i8*, i64);
+diff --git a/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
+new file mode 100755
+index 000000000..4b7ca2dc8
+--- /dev/null
++++ b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
+@@ -0,0 +1,295 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++#ifndef __CUDACC__
++
++#include "CuGeoTableFunctions.h"
++
++#include <dlfcn.h>
++
++#include <algorithm>
++#include <chrono>
++#include <cstdlib>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include "Logger/Logger.h"
++#include "cugeo_bridge.h"
++
++namespace {
++
++// cuGeo's own GPU memory, on top of HeavyDB's. The ceiling is the most that has been shown to
++// be safe on a 16 GB GPU: 12.5 GB hung the GPU driver.
++constexpr uint64_t kDefaultDeviceBytes = 4ULL << 30;
++constexpr uint64_t kMaxDeviceBytes = 8800ULL << 20;
++constexpr uint64_t kBatchRows = 250000;
++constexpr uint32_t kQuadrantSegments = 8;  // the GEOS default, which ST_Buffer uses
++
++struct Bridge {
++  decltype(&cugeo_bridge_buffer) buffer{nullptr};
++  decltype(&cugeo_bridge_release) release{nullptr};
++  std::string error;
++};
++
++const Bridge& get_bridge() {
++  static const Bridge bridge = [] {
++    Bridge b;
++    const char* path = std::getenv("HEAVYDB_CUGEO_BRIDGE");
++    // DEEPBIND: the bridge must use its own C++ library and CUDA runtime, not HeavyDB's.
++    void* library = dlopen(path ? path : "libcugeo_bridge.so",
++                           RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND);
++    if (!library) {
++      const char* reason = dlerror();
++      b.error = std::string("cuGeo is not available: ") + (reason ? reason : "dlopen failed");
++      return b;
++    }
++    b.buffer = reinterpret_cast<decltype(b.buffer)>(dlsym(library, "cugeo_bridge_buffer"));
++    b.release =
++        reinterpret_cast<decltype(b.release)>(dlsym(library, "cugeo_bridge_release"));
++    if (!b.buffer || !b.release) {
++      b.error = "cuGeo is not available: the bridge library lacks a function";
++    }
++    return b;
++  }();
++  return bridge;
++}
++
++uint64_t device_bytes() {
++  const char* text = std::getenv("HEAVYDB_CUGEO_DEVICE_BYTES");
++  const uint64_t asked = text ? std::strtoull(text, nullptr, 10) : 0;
++  return std::min(asked ? asked : kDefaultDeviceBytes, kMaxDeviceBytes);
++}
++
++template <typename Body>
++void parallel_rows(const int64_t rows, const Body& body) {
++  const int64_t workers =
++      std::clamp<int64_t>(std::min<int64_t>(std::thread::hardware_concurrency(), rows / 4096), 1, 32);
++  if (workers == 1) {
++    body(int64_t(0), rows);
++    return;
++  }
++  std::vector<std::thread> threads;
++  for (int64_t w = 0; w < workers; ++w) {
++    threads.emplace_back([&, w] { body(rows * w / workers, rows * (w + 1) / workers); });
++  }
++  for (auto& thread : threads) {
++    thread.join();
++  }
++}
++
++double ms_since(const std::chrono::steady_clock::time_point start) {
++  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
++      .count();
++}
++
++using Item = FlatBufferManager::NestedArrayItem<NESTED_ARRAY_NDIM>;
++
++// HeavyDB leaves out the closing vertex of a ring; cuGeo needs it.
++bool is_open(const double* points, const int32_t size) {
++  return points[0] != points[2 * (size - 1)] || points[1] != points[2 * (size - 1) + 1];
++}
++
++template <bool IS_MULTI, typename GeoColumn>
++int32_t buffer_impl(TableFunctionManager& mgr,
++                    const Column<int32_t>& ids,
++                    const GeoColumn& polygons,
++                    const double distance,
++                    Column<int32_t>& output_ids,
++                    Column<GeoMultiPolygon>& output_polygons) {
++  const auto& bridge = get_bridge();
++  if (!bridge.error.empty()) {
++    return mgr.error_message(bridge.error.c_str());
++  }
++  const int64_t rows = polygons.size();
++  if (rows == 0) {
++    mgr.set_output_item_values_total_number(1, 0);
++    mgr.set_output_row_size(0);
++    return 0;
++  }
++  FlatBufferManager in{polygons.flatbuffer_};
++  if (in.getNestedArrayMetadata()->value_type != FlatBufferManager::ValueType::PointFloat64) {
++    return mgr.ERROR_MESSAGE("cugeo_buffer needs uncompressed (ENCODING NONE) geometry");
++  }
++
++  // 1. HeavyDB's column to cuGeo's layout: count, then fill.
++  auto start = std::chrono::steady_clock::now();
++  std::vector<uint8_t> valid(rows), families(rows, IS_MULTI ? 6 : 3);
++  std::vector<uint64_t> row_parts(rows + 1), row_rings(rows + 1), row_vertices(rows + 1);
++  std::vector<Item> items(rows);
++  parallel_rows(rows, [&](const int64_t first, const int64_t last) {
++    for (int64_t i = first; i < last; ++i) {
++      auto& item = items[i];
++      const auto status = in.getItem<NESTED_ARRAY_NDIM>(i, item);
++      valid[i] = status == FlatBufferManager::Status::Success && !item.is_null;
++      if (!valid[i]) {
++        continue;
++      }
++      const int32_t level = IS_MULTI ? 1 : 0;
++      const int32_t rings = item.sizes_lengths[level];
++      row_parts[i + 1] = IS_MULTI ? item.sizes_lengths[0] : (rings > 0 ? 1 : 0);
++      row_rings[i + 1] = rings;
++      const double* points = reinterpret_cast<const double*>(item.values);
++      for (int32_t r = 0; r < rings; ++r) {
++        const int32_t size = item.sizes_buffers[level][r];
++        row_vertices[i + 1] += size + (size > 0 && is_open(points, size) ? 1 : 0);
++        points += 2 * size;
++      }
++    }
++  });
++  for (int64_t i = 0; i < rows; ++i) {
++    row_parts[i + 1] += row_parts[i];
++    row_rings[i + 1] += row_rings[i];
++    row_vertices[i + 1] += row_vertices[i];
++  }
++  std::vector<uint64_t> part_rings(row_parts[rows] + 1), ring_vertices(row_rings[rows] + 1);
++  std::unique_ptr<double[]> coords(new double[4 * std::max<uint64_t>(row_vertices[rows], 1)]);
++  parallel_rows(rows, [&](const int64_t first, const int64_t last) {
++    for (int64_t i = first; i < last; ++i) {
++      if (!valid[i]) {
++        continue;
++      }
++      const auto& item = items[i];
++      uint64_t ring = row_rings[i], vertex = row_vertices[i];
++      for (uint64_t p = row_parts[i]; p < row_parts[i + 1]; ++p) {
++        ring += IS_MULTI ? item.sizes_buffers[0][p - row_parts[i]] : item.sizes_lengths[0];
++        part_rings[p + 1] = ring;
++      }
++      const double* points = reinterpret_cast<const double*>(item.values);
++      const int32_t* sizes = item.sizes_buffers[IS_MULTI ? 1 : 0];
++      for (uint64_t r = row_rings[i]; r < row_rings[i + 1]; ++r) {
++        const int32_t size = sizes[r - row_rings[i]];
++        const int32_t closed = size + (size > 0 && is_open(points, size) ? 1 : 0);
++        for (int32_t v = 0; v < closed; ++v) {
++          const int32_t from = v < size ? v : 0;
++          double* to = &coords[4 * vertex++];
++          to[0] = points[2 * from];
++          to[1] = points[2 * from + 1];
++          to[2] = to[3] = 0;
++        }
++        ring_vertices[r + 1] = vertex;
++        points += 2 * size;
++      }
++    }
++  });
++  const double in_ms = ms_since(start);
++
++  // 2. Buffer on the GPU.
++  start = std::chrono::steady_clock::now();
++  const cugeo_bridge_input input{static_cast<uint64_t>(rows),
++                                 row_parts[rows],
++                                 row_rings[rows],
++                                 row_vertices[rows],
++                                 valid.data(),
++                                 families.data(),
++                                 row_parts.data(),
++                                 part_rings.data(),
++                                 ring_vertices.data(),
++                                 coords.get()};
++  cugeo_bridge_output out{};
++  char error[512] = "";
++  if (bridge.buffer(&input,
++                    distance,
++                    kQuadrantSegments,
++                    device_bytes(),
++                    kBatchRows,
++                    &out,
++                    error,
++                    sizeof(error))) {
++    return mgr.error_message(error);
++  }
++  std::unique_ptr<cugeo_bridge_output, decltype(bridge.release)> guard(&out, bridge.release);
++  coords.reset();
++  const double gpu_ms = ms_since(start);
++
++  // 3. cuGeo's result to a HeavyDB column: rings lose their closing vertex, and shells turn
++  // counterclockwise. Rows are laid out in order first, so the coordinates can be filled in
++  // parallel.
++  start = std::chrono::steady_clock::now();
++  mgr.set_output_item_values_total_number(1, out.vertices - out.rings);
++  mgr.set_output_row_size(rows);
++  FlatBufferManager to{output_polygons.flatbuffer_};
++  std::vector<int32_t> ring_sizes, part_sizes;
++  std::vector<uint64_t> row_points(rows + 1);
++  for (int64_t i = 0; i < rows; ++i) {
++    output_ids[i] = ids[i];
++    row_points[i + 1] = row_points[i];
++    // An eroded shape (negative distance) has no vertices and becomes NULL.
++    if (!valid[i] || out.part_rings[out.row_parts[i]] == out.part_rings[out.row_parts[i + 1]]) {
++      output_polygons.setNull(i);
++      continue;
++    }
++    ring_sizes.clear();
++    part_sizes.clear();
++    int32_t points = 0;
++    for (int64_t p = out.row_parts[i]; p < out.row_parts[i + 1]; ++p) {
++      part_sizes.push_back(out.part_rings[p + 1] - out.part_rings[p]);
++      for (int64_t r = out.part_rings[p]; r < out.part_rings[p + 1]; ++r) {
++        ring_sizes.push_back(out.ring_vertices[r + 1] - out.ring_vertices[r] - 1);
++        points += ring_sizes.back();
++      }
++    }
++    row_points[i + 1] += points;
++    const auto status = to.setItem<2, false>(i,
++                                             nullptr,
++                                             points,
++                                             ring_sizes.data(),
++                                             ring_sizes.size(),
++                                             part_sizes.data(),
++                                             part_sizes.size());
++    if (status != FlatBufferManager::Status::Success) {
++      return mgr.error_message(("cugeo_buffer output failed: " + ::toString(status)).c_str());
++    }
++  }
++  double* values = reinterpret_cast<double*>(to.get_values_buffer());
++  parallel_rows(rows, [&](const int64_t first, const int64_t last) {
++    for (int64_t i = first; i < last; ++i) {
++      if (row_points[i] == row_points[i + 1]) {
++        continue;
++      }
++      double* point = values + 2 * row_points[i];
++      const int64_t ring0 = out.part_rings[out.row_parts[i]];
++      const int64_t ring1 = out.part_rings[out.row_parts[i + 1]];
++      for (int64_t r = ring0; r < ring1; ++r) {
++        for (int64_t v = out.ring_vertices[r + 1] - 1; v > out.ring_vertices[r]; --v) {
++          *point++ = out.x[v];
++          *point++ = out.y[v];
++        }
++      }
++    }
++  });
++  LOG(INFO) << "cugeo_buffer rows=" << rows << " vertices_in=" << input.vertices
++            << " vertices_out=" << out.vertices << " batches=" << out.batches
++            << " convert_in_ms=" << in_ms << " gpu_total_ms=" << gpu_ms
++            << " (upload=" << out.upload_ms << " buffer=" << out.buffer_ms
++            << " download=" << out.download_ms << ") convert_out_ms=" << ms_since(start)
++            << " cugeo_peak_mib=" << out.device_peak_bytes / 1048576;
++  return rows;
++}
++
++}  // namespace
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_buffer__cpu_1(TableFunctionManager& mgr,
++                            const Column<int32_t>& ids,
++                            const Column<GeoPolygon>& polygons,
++                            const double distance,
++                            Column<int32_t>& output_ids,
++                            Column<GeoMultiPolygon>& output_polygons) {
++  return buffer_impl<false>(mgr, ids, polygons, distance, output_ids, output_polygons);
++}
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_buffer__cpu_2(TableFunctionManager& mgr,
++                            const Column<int32_t>& ids,
++                            const Column<GeoMultiPolygon>& polygons,
++                            const double distance,
++                            Column<int32_t>& output_ids,
++                            Column<GeoMultiPolygon>& output_polygons) {
++  return buffer_impl<true>(mgr, ids, polygons, distance, output_ids, output_polygons);
++}
++
++#endif  // __CUDACC__
+\ No newline at end of file
+diff --git a/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.h b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.h
+new file mode 100755
+index 000000000..867646fe1
+--- /dev/null
++++ b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.h
+@@ -0,0 +1,35 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ *
++ * Prototype: geometry operations run by cuGeo on the GPU, a whole column at a time.
++ */
++#pragma once
++
++#ifndef __CUDACC__
++
++#include "QueryEngine/heavydbTypes.h"
++
++// clang-format off
++/*
++  UDTF: cugeo_buffer__cpu_1(TableFunctionManager, Cursor<Column<int32_t> id, Column<GeoPolygon> geom>, double distance) -> Column<int32_t> id, Column<GeoMultiPolygon> geom
++  UDTF: cugeo_buffer__cpu_2(TableFunctionManager, Cursor<Column<int32_t> id, Column<GeoMultiPolygon> geom>, double distance) -> Column<int32_t> id, Column<GeoMultiPolygon> geom
++*/
++// clang-format on
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_buffer__cpu_1(TableFunctionManager& mgr,
++                            const Column<int32_t>& ids,
++                            const Column<GeoPolygon>& polygons,
++                            const double distance,
++                            Column<int32_t>& output_ids,
++                            Column<GeoMultiPolygon>& output_polygons);
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_buffer__cpu_2(TableFunctionManager& mgr,
++                            const Column<int32_t>& ids,
++                            const Column<GeoMultiPolygon>& polygons,
++                            const double distance,
++                            Column<int32_t>& output_ids,
++                            Column<GeoMultiPolygon>& output_polygons);
++
++#endif  // __CUDACC__
+\ No newline at end of file
+diff --git a/QueryEngine/TableFunctions/SystemFunctions/cugeo_bridge.h b/QueryEngine/TableFunctions/SystemFunctions/cugeo_bridge.h
+new file mode 100755
+index 000000000..03866565b
+--- /dev/null
++++ b/QueryEngine/TableFunctions/SystemFunctions/cugeo_bridge.h
+@@ -0,0 +1,52 @@
++/* Plain C interface between HeavyDB and cuGeo's low-level CUDA library.
++ *
++ * HeavyDB (CUDA 12.9, GCC 11, static libstdc++) loads libcugeo_bridge.so with dlopen, so
++ * neither program links against the other's CUDA runtime or C++ library.
++ * All spans here are host memory. */
++#ifndef CUGEO_BRIDGE_H
++#define CUGEO_BRIDGE_H
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* Polygon or multipolygon rows. Coordinates are 4 doubles per vertex (x, y, unused, unused),
++ * rings are closed (first vertex repeated last). A null row has no part. */
++typedef struct {
++  uint64_t rows, parts, rings, vertices;
++  const uint8_t* valid;        /* rows: 0 = null */
++  const uint8_t* families;     /* rows: 3 polygon, 6 multipolygon */
++  const uint64_t* row_parts;   /* rows + 1 */
++  const uint64_t* part_rings;  /* parts + 1 */
++  const uint64_t* ring_vertices; /* rings + 1 */
++  const double* coords;        /* 4 * vertices */
++} cugeo_bridge_input;
++
++/* Multipolygon rows, released with cugeo_bridge_release. Rings are closed, shells clockwise. */
++typedef struct {
++  uint64_t rows, parts, rings, vertices;
++  int64_t* row_parts;
++  int64_t* part_rings;
++  int64_t* ring_vertices;
++  double* x;
++  double* y;
++  double upload_ms, buffer_ms, download_ms;
++  uint64_t batches, device_peak_bytes;
++} cugeo_bridge_output;
++
++/* Buffers every row. device_bytes caps cuGeo's own GPU memory. When a batch does not fit the
++ * cap it is halved and retried. Returns 0, or nonzero with a message in error. */
++int cugeo_bridge_buffer(const cugeo_bridge_input* in,
++                        double distance,
++                        uint32_t quadrant_segments,
++                        uint64_t device_bytes,
++                        uint64_t batch_rows,
++                        cugeo_bridge_output* out,
++                        char* error,
++                        uint64_t error_size);
++void cugeo_bridge_release(cugeo_bridge_output* out);
++
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/QueryEngine/TableFunctions/TableFunctionsFactory.cpp b/QueryEngine/TableFunctions/TableFunctionsFactory.cpp
+index ec569428d..98c2e824d 100644
+--- a/QueryEngine/TableFunctions/TableFunctionsFactory.cpp
++++ b/QueryEngine/TableFunctions/TableFunctionsFactory.cpp
+@@ -351,6 +351,7 @@ bool is_table_function_whitelisted(std::string_view const function_name) {
+   // must be added to the whitelisted_table_functions list below.
+   // These lists must be in alphabetical order (enforced at compile-time)
+   constexpr std::string_view whitelisted_table_functions[]{
++      "cugeo_buffer",
+       "dbscan",
+       "decision_tree_reg_fit",
+       "gbt_reg_fit",
+-- 
+2.43.0
+
+
+From 2f9ffcb614d47b3f0c9d5e7ef0a76673fe957c75 Mon Sep 17 00:00:00 2001
+From: mike <mike@localhost>
+Date: Fri, 25 Dec 2026 21:19:21 -0500
+Subject: [PATCH 2/6] Copy raw coordinates when columnarizing shapes for a
+ table function
+
+Lines and polygons were written as WKT and parsed again for every row, twice. When both
+sides store coordinates the same way, copy them directly. Points keep the old path.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ QueryEngine/ColumnarResults.cpp | 38 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 37 insertions(+), 1 deletion(-)
+
+diff --git a/QueryEngine/ColumnarResults.cpp b/QueryEngine/ColumnarResults.cpp
+index d645105f6..3b2b67521 100644
+--- a/QueryEngine/ColumnarResults.cpp
++++ b/QueryEngine/ColumnarResults.cpp
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include "ColumnarResults.h"
++#include "Shared/scope.h"
+ #include "Descriptors/RowSetMemoryOwner.h"
+ #include "ErrorHandling.h"
+ #include "Execute.h"
+@@ -442,6 +443,27 @@ int64_t computeTotalNofValuesForColumnTextEncodingNone(const ResultSet& rows,
+       std::plus<int64_t>());
+ }
+ 
++// Raw coordinates can be copied into a FlatBuffer when both sides store them the same
++// way. Points keep the text path: their NULL is a sentinel value, not an empty datum.
++bool can_copy_raw_geo_coords(const ResultSet& rows,
++                             const std::vector<SQLTypeInfo>& target_types) {
++  bool has_geo = false;
++  for (size_t i = 0; i < target_types.size(); ++i) {
++    const auto& ti = target_types[i];
++    if (!ti.is_geometry()) {
++      continue;
++    }
++    const auto& src_ti = rows.getColType(i);
++    if (!ti.usesFlatBuffer() || src_ti.usesFlatBuffer() || ti.get_type() == kPOINT ||
++        src_ti.get_type() != ti.get_type() ||
++        src_ti.get_compression() != ti.get_compression()) {
++      return false;
++    }
++    has_geo = true;
++  }
++  return has_geo;
++}
++
+ }  // namespace
+ 
+ ColumnarResults::ColumnarResults(std::shared_ptr<RowSetMemoryOwner> row_set_mem_owner,
+@@ -490,6 +512,16 @@ ColumnarResults::ColumnarResults(std::shared_ptr<RowSetMemoryOwner> row_set_mem_
+     }
+   }
+ 
++  // Without this, every shape is written as WKT and parsed again, once to count its
++  // points and once to copy it.
++  const auto saved_geo_return_type = rows.geo_return_type_;
++  ScopeGuard restore_geo_return_type = [&rows, saved_geo_return_type] {
++    rows.geo_return_type_ = saved_geo_return_type;
++  };
++  if (can_copy_raw_geo_coords(rows, target_types_)) {
++    rows.geo_return_type_ = ResultSet::GeoReturnType::GeoTargetValuePtr;
++  }
++
+   for (size_t i = 0; i < num_columns; ++i) {
+     if ((selected_column_idx_ && i != *selected_column_idx_) ||
+         (!selected_columns_.empty() && !selected_columns_[i])) {
+@@ -1129,7 +1161,11 @@ void writeBackCellGeoNestedArray(FlatBufferManager& m,
+   } else if (const auto tv = boost::get<GeoTargetValuePtr>(&col_val)) {
+     const auto s = boost::get<GeoTypeTargetValuePtr>(tv);
+     CHECK(s);
+-    if (s->coords_data == nullptr || s->coords_data->pointer == nullptr) {
++    if (s->coords_data == nullptr || s->coords_data->pointer == nullptr ||
++        s->coords_data->is_null) {
++      auto lock_scope =
++          (write_mutex == nullptr ? std::unique_lock<std::mutex>()
++                                  : std::unique_lock<std::mutex>(*write_mutex));
+       status = m.setNull(index);
+     } else {
+       const VarlenDatum* d = s->coords_data.get();
+-- 
+2.43.0
+
+
+From 684c38926a703fc67a3fe33c974b3e85568e78bb Mon Sep 17 00:00:00 2001
+From: mike <mike@localhost>
+Date: Fri, 25 Dec 2026 21:54:12 -0500
+Subject: [PATCH 3/6] Write shapes into a FlatBuffer in blocks instead of one
+ lock per shape
+
+Worker threads spent the handover to table functions contending for one mutex. Each
+thread now reserves space for 4096 shapes at a time and copies them without the lock.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ QueryEngine/ColumnarResults.cpp | 193 ++++++++++++++++++++++++++++++++
+ 1 file changed, 193 insertions(+)
+
+diff --git a/QueryEngine/ColumnarResults.cpp b/QueryEngine/ColumnarResults.cpp
+index 3b2b67521..3d0353892 100644
+--- a/QueryEngine/ColumnarResults.cpp
++++ b/QueryEngine/ColumnarResults.cpp
+@@ -807,6 +807,145 @@ std::unique_ptr<ColumnarResults> ColumnarResults::mergeColumnBuffers(
+   return merged_results;
+ }
+ 
++namespace {
++
++// One shape as raw buffers. sizes[0] and sizes[1] follow the FlatBuffer nesting order.
++struct RawGeoItem {
++  const int8_t* coords{nullptr};
++  int64_t nof_values{0};
++  const int32_t* sizes[2]{nullptr, nullptr};
++  int32_t sizes_lengths[2]{0, 0};
++  bool is_null{true};
++};
++
++RawGeoItem get_raw_geo_item(const TargetValue& col_val, const size_t value_size) {
++  const auto geo = boost::get<GeoTargetValuePtr>(&col_val);
++  RawGeoItem item;
++  if (!geo) {
++    // makeGeoTargetValue returns a null string for a NULL kept in separate varlen storage
++    const auto scalar = boost::get<ScalarTargetValue>(&col_val);
++    CHECK(scalar);
++    const auto str = boost::get<NullableString>(scalar);
++    CHECK(str && !boost::get<std::string>(str));
++    return item;
++  }
++  const auto set = [&](const std::shared_ptr<VarlenDatum>& coords,
++                       std::initializer_list<const VarlenDatum*> sizes) {
++    if (!coords || !coords->pointer || coords->is_null) {
++      return;
++    }
++    item.is_null = false;
++    item.coords = coords->pointer;
++    item.nof_values = coords->length / value_size;
++    size_t i = 0;
++    for (const auto* datum : sizes) {
++      CHECK(datum && datum->pointer);
++      item.sizes[i] = reinterpret_cast<const int32_t*>(datum->pointer);
++      item.sizes_lengths[i++] = datum->length / sizeof(int32_t);
++    }
++  };
++  if (const auto g = boost::get<GeoPolyTargetValuePtr>(geo)) {
++    set(g->coords_data, {g->ring_sizes_data.get()});
++  } else if (const auto g = boost::get<GeoMultiPolyTargetValuePtr>(geo)) {
++    set(g->coords_data, {g->poly_rings_data.get(), g->ring_sizes_data.get()});
++  } else if (const auto g = boost::get<GeoLineStringTargetValuePtr>(geo)) {
++    set(g->coords_data, {});
++  } else if (const auto g = boost::get<GeoMultiLineStringTargetValuePtr>(geo)) {
++    set(g->coords_data, {g->linestring_sizes_data.get()});
++  } else if (const auto g = boost::get<GeoMultiPointTargetValuePtr>(geo)) {
++    set(g->coords_data, {});
++  } else {
++    UNREACHABLE();
++  }
++  return item;
++}
++
++// Fills one FlatBuffer column from many threads. A block of rows reserves its share of
++// the buffers under the lock, and copies without it. Every item writes only the offsets
++// where it starts; finish() writes where the last one ends.
++class BulkGeoWriter {
++ public:
++  explicit BulkGeoWriter(int8_t* buffer) : m_{buffer}, ndims_(m_.getNDims()) {
++    CHECK(m_.isNestedArray());
++    CHECK_EQ(m_.getNestedArrayWorker()->specified_items_count, 0);
++  }
++
++  size_t valueSize() const { return m_.getValueSize(); }
++
++  void write(const int64_t first_index, const std::vector<RawGeoItem>& items) {
++    int64_t nof_values = 0;
++    int64_t nof_sizes = 0;
++    for (const auto& item : items) {
++      nof_values += item.nof_values;
++      nof_sizes += 1 + item.sizes_lengths[0] + item.sizes_lengths[1];
++    }
++    int64_t slot, value, size;
++    {
++      std::lock_guard<std::mutex> lock(mutex_);
++      slot = next_item_;
++      value = next_value_;
++      size = next_size_;
++      next_item_ += items.size();
++      next_value_ += nof_values;
++      next_size_ += nof_sizes;
++    }
++    const auto* metadata = m_.getNestedArrayMetadata();
++    CHECK_LE(first_index + static_cast<int64_t>(items.size()), m_.itemsCount());
++    CHECK_LE(slot + static_cast<int64_t>(items.size()), m_.itemsCount());
++    CHECK_LE(value + nof_values, metadata->total_values_count);
++    CHECK_LE(size + nof_sizes, metadata->total_sizes_count);
++    auto* storage_indices = m_.get_storage_indices();
++    auto* values_offsets = m_.get_values_offsets();
++    auto* sizes_offsets = m_.get_sizes_offsets();
++    auto* sizes_buffer = m_.get_sizes_buffer();
++    auto* values_buffer = m_.get_values_buffer();
++    const auto value_size = valueSize();
++    for (size_t i = 0; i < items.size(); ++i, ++slot) {
++      const auto& item = items[i];
++      storage_indices[first_index + i] = slot;
++      auto* item_sizes_offsets = sizes_offsets + slot * ndims_;
++      item_sizes_offsets[0] = size;
++      if (item.is_null) {
++        values_offsets[slot] = -(value + 1);
++        sizes_buffer[size++] = 0;
++        for (size_t d = 1; d < ndims_; ++d) {
++          item_sizes_offsets[d] = size;
++        }
++        continue;
++      }
++      values_offsets[slot] = value;
++      sizes_buffer[size++] =
++          ndims_ == 1 ? static_cast<int32_t>(item.nof_values) : item.sizes_lengths[0];
++      for (size_t d = 1; d < ndims_; ++d) {
++        item_sizes_offsets[d] = size;
++        std::memcpy(sizes_buffer + size,
++                    item.sizes[d - 1],
++                    item.sizes_lengths[d - 1] * sizeof(int32_t));
++        size += item.sizes_lengths[d - 1];
++      }
++      std::memcpy(
++          values_buffer + value * value_size, item.coords, item.nof_values * value_size);
++      value += item.nof_values;
++    }
++  }
++
++  void finish() {
++    m_.get_values_offsets()[next_item_] = next_value_;
++    m_.get_sizes_offsets()[next_item_ * ndims_] = next_size_;
++    m_.getNestedArrayWorker()->specified_items_count = next_item_;
++  }
++
++ private:
++  FlatBufferManager m_;
++  const size_t ndims_;
++  std::mutex mutex_;
++  int64_t next_item_{0};
++  int64_t next_value_{0};
++  int64_t next_size_{0};
++};
++
++}  // namespace
++
+ /**
+  * This function iterates through the result set (using the getRowAtNoTranslation and
+  * getNextRow family of functions) and writes back the results into output column buffers.
+@@ -838,6 +977,60 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+       num_rows_ = entry_count;
+       std::vector<threading::future<void>> conversion_threads;
+       conversion_threads.reserve(intervals.size());
++      if (rows.geo_return_type_ == ResultSet::GeoReturnType::GeoTargetValuePtr) {
++        std::vector<std::unique_ptr<BulkGeoWriter>> geo_writers(num_columns);
++        for (size_t col_idx = 0; col_idx < num_columns; ++col_idx) {
++          if (target_types_[col_idx].is_geometry()) {
++            geo_writers[col_idx] =
++                std::make_unique<BulkGeoWriter>(column_buffers_[col_idx]);
++          }
++        }
++        const auto do_blocks = [&](const size_t interval_idx) {
++          constexpr size_t block_size = 4096;
++          const auto interval = intervals[interval_idx];
++          std::vector<std::vector<TargetValue>> block;  // owns coordinates fetched from GPU
++          std::vector<RawGeoItem> items;
++          for (size_t begin = interval.begin; begin < interval.end; begin += block_size) {
++            const auto end = std::min(begin + block_size, interval.end);
++            if (g_enable_non_kernel_time_query_interrupt) {
++              checkInterruption(0);
++            }
++            block.clear();
++            for (size_t i = begin; i < end; ++i) {
++              block.push_back(rows.getRowAtNoTranslations(i));
++              CHECK(!block.back().empty());
++            }
++            for (size_t col_idx = 0; col_idx < num_columns; ++col_idx) {
++              if (const auto& writer = geo_writers[col_idx]) {
++                items.clear();
++                for (const auto& row : block) {
++                  items.push_back(get_raw_geo_item(row[col_idx], writer->valueSize()));
++                }
++                writer->write(begin, items);
++              } else {
++                for (size_t i = begin; i < end; ++i) {
++                  writeBackCell(block[i - begin][col_idx],
++                                i,
++                                target_types_[col_idx],
++                                column_buffers_[col_idx],
++                                &write_mutex);
++                }
++              }
++            }
++          }
++        };
++        for (size_t interval_idx = 0; interval_idx < intervals.size(); ++interval_idx) {
++          conversion_threads.push_back(threading::async(do_blocks, interval_idx));
++        }
++        finish_compaction_workers(conversion_threads);
++        for (const auto& writer : geo_writers) {
++          if (writer) {
++            writer->finish();
++          }
++        }
++        rows.setCachedRowCount(num_rows_);
++        return;
++      }
+       const auto do_work = [num_columns, &rows, &intervals, &write_mutex, this](
+                                const size_t interval_idx) {
+         const auto interval = intervals[interval_idx];
+-- 
+2.43.0
+
+
+From b83caa8408b0599939de5325fecafc7fc78b597c Mon Sep 17 00:00:00 2001
+From: mike <mike@localhost>
+Date: Fri, 25 Dec 2026 22:08:14 -0500
+Subject: [PATCH 4/6] Use the block writer for results with gaps as well
+
+Large scans are split into several kernels, which leaves empty entries between their
+results. That path still took one lock per shape.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ QueryEngine/ColumnarResults.cpp | 127 +++++++++++++++++++-------------
+ 1 file changed, 77 insertions(+), 50 deletions(-)
+
+diff --git a/QueryEngine/ColumnarResults.cpp b/QueryEngine/ColumnarResults.cpp
+index 3d0353892..9b9ab49f8 100644
+--- a/QueryEngine/ColumnarResults.cpp
++++ b/QueryEngine/ColumnarResults.cpp
+@@ -973,61 +973,74 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+     }
+     std::mutex write_mutex;
+ 
+-    if (logical_row_count == entry_count) {
+-      num_rows_ = entry_count;
+-      std::vector<threading::future<void>> conversion_threads;
+-      conversion_threads.reserve(intervals.size());
+-      if (rows.geo_return_type_ == ResultSet::GeoReturnType::GeoTargetValuePtr) {
+-        std::vector<std::unique_ptr<BulkGeoWriter>> geo_writers(num_columns);
+-        for (size_t col_idx = 0; col_idx < num_columns; ++col_idx) {
+-          if (target_types_[col_idx].is_geometry()) {
+-            geo_writers[col_idx] =
+-                std::make_unique<BulkGeoWriter>(column_buffers_[col_idx]);
+-          }
++    const bool bulk_geo =
++        rows.geo_return_type_ == ResultSet::GeoReturnType::GeoTargetValuePtr;
++    std::vector<std::unique_ptr<BulkGeoWriter>> geo_writers(num_columns);
++    for (size_t col_idx = 0; bulk_geo && col_idx < num_columns; ++col_idx) {
++      if (target_types_[col_idx].is_geometry()) {
++        geo_writers[col_idx] = std::make_unique<BulkGeoWriter>(column_buffers_[col_idx]);
++      }
++    }
++    // Writes output rows [first_row, first_row + row_count); entry_of gives the result set
++    // entry of the i-th of them.
++    const auto write_rows_in_blocks = [&](const size_t first_row,
++                                          const size_t row_count,
++                                          const auto& entry_of) {
++      constexpr size_t block_size = 4096;
++      std::vector<std::vector<TargetValue>> block;  // owns coordinates fetched from GPU
++      std::vector<RawGeoItem> items;
++      for (size_t begin = 0; begin < row_count; begin += block_size) {
++        const auto end = std::min(begin + block_size, row_count);
++        if (g_enable_non_kernel_time_query_interrupt) {
++          checkInterruption(0);
+         }
+-        const auto do_blocks = [&](const size_t interval_idx) {
+-          constexpr size_t block_size = 4096;
+-          const auto interval = intervals[interval_idx];
+-          std::vector<std::vector<TargetValue>> block;  // owns coordinates fetched from GPU
+-          std::vector<RawGeoItem> items;
+-          for (size_t begin = interval.begin; begin < interval.end; begin += block_size) {
+-            const auto end = std::min(begin + block_size, interval.end);
+-            if (g_enable_non_kernel_time_query_interrupt) {
+-              checkInterruption(0);
++        block.clear();
++        for (size_t i = begin; i < end; ++i) {
++          block.push_back(rows.getRowAtNoTranslations(entry_of(i)));
++          CHECK(!block.back().empty());
++        }
++        for (size_t col_idx = 0; col_idx < num_columns; ++col_idx) {
++          if (const auto& writer = geo_writers[col_idx]) {
++            items.clear();
++            for (const auto& row : block) {
++              items.push_back(get_raw_geo_item(row[col_idx], writer->valueSize()));
+             }
+-            block.clear();
++            writer->write(first_row + begin, items);
++          } else {
+             for (size_t i = begin; i < end; ++i) {
+-              block.push_back(rows.getRowAtNoTranslations(i));
+-              CHECK(!block.back().empty());
+-            }
+-            for (size_t col_idx = 0; col_idx < num_columns; ++col_idx) {
+-              if (const auto& writer = geo_writers[col_idx]) {
+-                items.clear();
+-                for (const auto& row : block) {
+-                  items.push_back(get_raw_geo_item(row[col_idx], writer->valueSize()));
+-                }
+-                writer->write(begin, items);
+-              } else {
+-                for (size_t i = begin; i < end; ++i) {
+-                  writeBackCell(block[i - begin][col_idx],
+-                                i,
+-                                target_types_[col_idx],
+-                                column_buffers_[col_idx],
+-                                &write_mutex);
+-                }
+-              }
++              writeBackCell(block[i - begin][col_idx],
++                            first_row + i,
++                            target_types_[col_idx],
++                            column_buffers_[col_idx],
++                            &write_mutex);
+             }
+           }
+-        };
++        }
++      }
++    };
++    const auto finish_geo_writers = [&] {
++      for (const auto& writer : geo_writers) {
++        if (writer) {
++          writer->finish();
++        }
++      }
++    };
++
++    if (logical_row_count == entry_count) {
++      num_rows_ = entry_count;
++      std::vector<threading::future<void>> conversion_threads;
++      conversion_threads.reserve(intervals.size());
++      if (bulk_geo) {
+         for (size_t interval_idx = 0; interval_idx < intervals.size(); ++interval_idx) {
+-          conversion_threads.push_back(threading::async(do_blocks, interval_idx));
++          conversion_threads.push_back(threading::async([&, interval_idx] {
++            const auto interval = intervals[interval_idx];
++            write_rows_in_blocks(interval.begin,
++                                 interval.end - interval.begin,
++                                 [&](const size_t i) { return interval.begin + i; });
++          }));
+         }
+         finish_compaction_workers(conversion_threads);
+-        for (const auto& writer : geo_writers) {
+-          if (writer) {
+-            writer->finish();
+-          }
+-        }
++        finish_geo_writers();
+         rows.setCachedRowCount(num_rows_);
+         return;
+       }
+@@ -1055,7 +1068,8 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+       return;
+     }
+ 
+-    if (row_order_mode_ == RowOrderMode::Unordered && !rows.isTruncated()) {
++    // The ordered path below is also valid for unordered rows, and can write in blocks.
++    if (row_order_mode_ == RowOrderMode::Unordered && !rows.isTruncated() && !bulk_geo) {
+       std::atomic<size_t> row_idx{0};
+       std::vector<threading::future<void>> conversion_threads;
+       conversion_threads.reserve(intervals.size());
+@@ -1125,9 +1139,21 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+     std::vector<threading::future<void>> conversion_threads;
+     conversion_threads.reserve(intervals.size());
+     const auto do_work =
+-        [num_columns, &rows, &row_indices, &row_offsets, &write_mutex, this](
+-            const size_t interval_idx) {
++        [num_columns,
++         &rows,
++         &row_indices,
++         &row_offsets,
++         &write_mutex,
++         &write_rows_in_blocks,
++         bulk_geo,
++         this](const size_t interval_idx) {
+           auto cur_row_idx = row_offsets[interval_idx];
++          if (bulk_geo) {
++            const auto& entries = row_indices[interval_idx];
++            write_rows_in_blocks(
++                cur_row_idx, entries.size(), [&](const size_t i) { return entries[i]; });
++            return;
++          }
+           for (const auto i : row_indices[interval_idx]) {
+             if (g_enable_non_kernel_time_query_interrupt) {
+               checkInterruption(i);
+@@ -1152,6 +1178,7 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+     }
+ 
+     finish_compaction_workers(conversion_threads);
++    finish_geo_writers();
+ 
+     rows.setCachedRowCount(num_rows_);
+     return;
+-- 
+2.43.0
+
+
+From 5cba0e6348ff573917e0e96a6374d32b0fdcd051 Mon Sep 17 00:00:00 2001
+From: root <root@dellGPU.localdomain>
+Date: Fri, 25 Dec 2026 22:50:29 -0500
+Subject: [PATCH 5/6] Add cugeo_intersection, clipping one layer to another on
+ the GPU
+
+Finds every intersecting pair with cuGeo's index and returns both ids and the
+polygonal part of the intersection. Pairs that only touch return NULL.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../SystemFunctions/CuGeoTableFunctions.cpp   | 333 ++++++++++++++----
+ .../SystemFunctions/CuGeoTableFunctions.h     |  46 ++-
+ .../SystemFunctions/cugeo_bridge.h            |  16 +-
+ .../TableFunctions/TableFunctionsFactory.cpp  |   1 +
+ 4 files changed, 326 insertions(+), 70 deletions(-)
+
+diff --git a/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
+index 4b7ca2dc8..6b67e46af 100755
+--- a/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
++++ b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
+@@ -11,10 +11,12 @@
+ #include <algorithm>
+ #include <chrono>
+ #include <cstdlib>
++#include <limits>
+ #include <memory>
+ #include <mutex>
+ #include <string>
+ #include <thread>
++#include <type_traits>
+ #include <vector>
+ 
+ #include "Logger/Logger.h"
+@@ -26,11 +28,13 @@ namespace {
+ // be safe on a 16 GB GPU: 12.5 GB hung the GPU driver.
+ constexpr uint64_t kDefaultDeviceBytes = 4ULL << 30;
+ constexpr uint64_t kMaxDeviceBytes = 8800ULL << 20;
+-constexpr uint64_t kBatchRows = 250000;
++constexpr uint64_t kBatchRows = 250000;  // buffering makes about 5 times the vertices it reads
++constexpr uint64_t kClipBatchRows = 1000000;
+ constexpr uint32_t kQuadrantSegments = 8;  // the GEOS default, which ST_Buffer uses
+ 
+ struct Bridge {
+   decltype(&cugeo_bridge_buffer) buffer{nullptr};
++  decltype(&cugeo_bridge_intersection) intersection{nullptr};
+   decltype(&cugeo_bridge_release) release{nullptr};
+   std::string error;
+ };
+@@ -48,9 +52,11 @@ const Bridge& get_bridge() {
+       return b;
+     }
+     b.buffer = reinterpret_cast<decltype(b.buffer)>(dlsym(library, "cugeo_bridge_buffer"));
++    b.intersection = reinterpret_cast<decltype(b.intersection)>(
++        dlsym(library, "cugeo_bridge_intersection"));
+     b.release =
+         reinterpret_cast<decltype(b.release)>(dlsym(library, "cugeo_bridge_release"));
+-    if (!b.buffer || !b.release) {
++    if (!b.buffer || !b.intersection || !b.release) {
+       b.error = "cuGeo is not available: the bridge library lacks a function";
+     }
+     return b;
+@@ -93,32 +99,41 @@ bool is_open(const double* points, const int32_t size) {
+   return points[0] != points[2 * (size - 1)] || points[1] != points[2 * (size - 1) + 1];
+ }
+ 
+-template <bool IS_MULTI, typename GeoColumn>
+-int32_t buffer_impl(TableFunctionManager& mgr,
+-                    const Column<int32_t>& ids,
+-                    const GeoColumn& polygons,
+-                    const double distance,
+-                    Column<int32_t>& output_ids,
+-                    Column<GeoMultiPolygon>& output_polygons) {
+-  const auto& bridge = get_bridge();
+-  if (!bridge.error.empty()) {
+-    return mgr.error_message(bridge.error.c_str());
++// One HeavyDB geometry column in cuGeo's layout.
++struct Layer {
++  std::vector<uint8_t> valid, families;
++  std::vector<uint64_t> row_parts, part_rings, ring_vertices;
++  std::unique_ptr<double[]> coords;
++
++  cugeo_bridge_input input() const {
++    return {valid.size(),
++            part_rings.size() - 1,
++            ring_vertices.size() - 1,
++            ring_vertices.back(),
++            valid.data(),
++            families.data(),
++            row_parts.data(),
++            part_rings.data(),
++            ring_vertices.data(),
++            coords.get()};
+   }
++};
++
++// Counts, then fills. Returns false when the column is compressed.
++template <typename GeoColumn>
++bool to_layer(const GeoColumn& polygons, Layer& layer) {
++  constexpr bool IS_MULTI = std::is_same_v<GeoColumn, Column<GeoMultiPolygon>>;
+   const int64_t rows = polygons.size();
+-  if (rows == 0) {
+-    mgr.set_output_item_values_total_number(1, 0);
+-    mgr.set_output_row_size(0);
+-    return 0;
+-  }
+   FlatBufferManager in{polygons.flatbuffer_};
+   if (in.getNestedArrayMetadata()->value_type != FlatBufferManager::ValueType::PointFloat64) {
+-    return mgr.ERROR_MESSAGE("cugeo_buffer needs uncompressed (ENCODING NONE) geometry");
++    return false;
+   }
+-
+-  // 1. HeavyDB's column to cuGeo's layout: count, then fill.
+-  auto start = std::chrono::steady_clock::now();
+-  std::vector<uint8_t> valid(rows), families(rows, IS_MULTI ? 6 : 3);
+-  std::vector<uint64_t> row_parts(rows + 1), row_rings(rows + 1), row_vertices(rows + 1);
++  layer.valid.resize(rows);
++  layer.families.assign(rows, IS_MULTI ? 6 : 3);
++  layer.row_parts.resize(rows + 1);
++  auto& valid = layer.valid;
++  auto& row_parts = layer.row_parts;
++  std::vector<uint64_t> row_rings(rows + 1), row_vertices(rows + 1);
+   std::vector<Item> items(rows);
+   parallel_rows(rows, [&](const int64_t first, const int64_t last) {
+     for (int64_t i = first; i < last; ++i) {
+@@ -145,8 +160,12 @@ int32_t buffer_impl(TableFunctionManager& mgr,
+     row_rings[i + 1] += row_rings[i];
+     row_vertices[i + 1] += row_vertices[i];
+   }
+-  std::vector<uint64_t> part_rings(row_parts[rows] + 1), ring_vertices(row_rings[rows] + 1);
+-  std::unique_ptr<double[]> coords(new double[4 * std::max<uint64_t>(row_vertices[rows], 1)]);
++  layer.part_rings.resize(row_parts[rows] + 1);
++  layer.ring_vertices.resize(row_rings[rows] + 1);
++  layer.coords.reset(new double[4 * std::max<uint64_t>(row_vertices[rows], 1)]);
++  auto& part_rings = layer.part_rings;
++  auto& ring_vertices = layer.ring_vertices;
++  auto& coords = layer.coords;
+   parallel_rows(rows, [&](const int64_t first, const int64_t last) {
+     for (int64_t i = first; i < last; ++i) {
+       if (!valid[i]) {
+@@ -175,50 +194,20 @@ int32_t buffer_impl(TableFunctionManager& mgr,
+       }
+     }
+   });
+-  const double in_ms = ms_since(start);
+-
+-  // 2. Buffer on the GPU.
+-  start = std::chrono::steady_clock::now();
+-  const cugeo_bridge_input input{static_cast<uint64_t>(rows),
+-                                 row_parts[rows],
+-                                 row_rings[rows],
+-                                 row_vertices[rows],
+-                                 valid.data(),
+-                                 families.data(),
+-                                 row_parts.data(),
+-                                 part_rings.data(),
+-                                 ring_vertices.data(),
+-                                 coords.get()};
+-  cugeo_bridge_output out{};
+-  char error[512] = "";
+-  if (bridge.buffer(&input,
+-                    distance,
+-                    kQuadrantSegments,
+-                    device_bytes(),
+-                    kBatchRows,
+-                    &out,
+-                    error,
+-                    sizeof(error))) {
+-    return mgr.error_message(error);
+-  }
+-  std::unique_ptr<cugeo_bridge_output, decltype(bridge.release)> guard(&out, bridge.release);
+-  coords.reset();
+-  const double gpu_ms = ms_since(start);
++  return true;
++}
+ 
+-  // 3. cuGeo's result to a HeavyDB column: rings lose their closing vertex, and shells turn
+-  // counterclockwise. Rows are laid out in order first, so the coordinates can be filled in
+-  // parallel.
+-  start = std::chrono::steady_clock::now();
+-  mgr.set_output_item_values_total_number(1, out.vertices - out.rings);
+-  mgr.set_output_row_size(rows);
++// Fills a HeavyDB column from cuGeo's result: rings lose their closing vertex, and shells turn
++// counterclockwise. A row without vertices becomes NULL. Rows are laid out in order first, so
++// the coordinates can be filled in parallel. Returns an error message, or nothing.
++std::string from_output(const cugeo_bridge_output& out, Column<GeoMultiPolygon>& output_polygons) {
++  const int64_t rows = out.rows;
+   FlatBufferManager to{output_polygons.flatbuffer_};
+   std::vector<int32_t> ring_sizes, part_sizes;
+   std::vector<uint64_t> row_points(rows + 1);
+   for (int64_t i = 0; i < rows; ++i) {
+-    output_ids[i] = ids[i];
+     row_points[i + 1] = row_points[i];
+-    // An eroded shape (negative distance) has no vertices and becomes NULL.
+-    if (!valid[i] || out.part_rings[out.row_parts[i]] == out.part_rings[out.row_parts[i + 1]]) {
++    if (out.part_rings[out.row_parts[i]] == out.part_rings[out.row_parts[i + 1]]) {
+       output_polygons.setNull(i);
+       continue;
+     }
+@@ -241,7 +230,7 @@ int32_t buffer_impl(TableFunctionManager& mgr,
+                                              part_sizes.data(),
+                                              part_sizes.size());
+     if (status != FlatBufferManager::Status::Success) {
+-      return mgr.error_message(("cugeo_buffer output failed: " + ::toString(status)).c_str());
++      return "cuGeo output failed: " + ::toString(status);
+     }
+   }
+   double* values = reinterpret_cast<double*>(to.get_values_buffer());
+@@ -261,15 +250,147 @@ int32_t buffer_impl(TableFunctionManager& mgr,
+       }
+     }
+   });
++  return {};
++}
++
++const char* const kNeedsUncompressed = "cuGeo needs uncompressed (ENCODING NONE) geometry";
++
++template <typename GeoColumn>
++int32_t buffer_impl(TableFunctionManager& mgr,
++                    const Column<int32_t>& ids,
++                    const GeoColumn& polygons,
++                    const double distance,
++                    Column<int32_t>& output_ids,
++                    Column<GeoMultiPolygon>& output_polygons) {
++  const auto& bridge = get_bridge();
++  if (!bridge.error.empty()) {
++    return mgr.error_message(bridge.error.c_str());
++  }
++  const int64_t rows = polygons.size();
++  if (rows == 0) {
++    mgr.set_output_item_values_total_number(1, 0);
++    mgr.set_output_row_size(0);
++    return 0;
++  }
++  auto start = std::chrono::steady_clock::now();
++  Layer layer;
++  if (!to_layer(polygons, layer)) {
++    return mgr.error_message(kNeedsUncompressed);
++  }
++  const double in_ms = ms_since(start);
++
++  start = std::chrono::steady_clock::now();
++  const auto input = layer.input();
++  cugeo_bridge_output out{};
++  char error[512] = "";
++  if (bridge.buffer(&input,
++                    distance,
++                    kQuadrantSegments,
++                    device_bytes(),
++                    kBatchRows,
++                    &out,
++                    error,
++                    sizeof(error))) {
++    return mgr.error_message(error);
++  }
++  std::unique_ptr<cugeo_bridge_output, decltype(bridge.release)> guard(&out, bridge.release);
++  layer.coords.reset();
++  const double gpu_ms = ms_since(start);
++
++  start = std::chrono::steady_clock::now();
++  mgr.set_output_item_values_total_number(1, out.vertices - out.rings);
++  mgr.set_output_row_size(rows);
++  for (int64_t i = 0; i < rows; ++i) {
++    output_ids[i] = ids[i];
++  }
++  const auto failure = from_output(out, output_polygons);
++  if (!failure.empty()) {
++    return mgr.error_message(failure.c_str());
++  }
+   LOG(INFO) << "cugeo_buffer rows=" << rows << " vertices_in=" << input.vertices
+             << " vertices_out=" << out.vertices << " batches=" << out.batches
+             << " convert_in_ms=" << in_ms << " gpu_total_ms=" << gpu_ms
+-            << " (upload=" << out.upload_ms << " buffer=" << out.buffer_ms
++            << " (upload=" << out.upload_ms << " buffer=" << out.compute_ms
+             << " download=" << out.download_ms << ") convert_out_ms=" << ms_since(start)
+             << " cugeo_peak_mib=" << out.device_peak_bytes / 1048576;
+   return rows;
+ }
+ 
++template <typename GeoColumn, typename OtherGeoColumn>
++int32_t intersection_impl(TableFunctionManager& mgr,
++                          const Column<int32_t>& ids,
++                          const GeoColumn& polygons,
++                          const Column<int32_t>& other_ids,
++                          const OtherGeoColumn& other_polygons,
++                          Column<int32_t>& output_ids,
++                          Column<int32_t>& output_other_ids,
++                          Column<GeoMultiPolygon>& output_polygons) {
++  const auto& bridge = get_bridge();
++  if (!bridge.error.empty()) {
++    return mgr.error_message(bridge.error.c_str());
++  }
++  if (polygons.size() == 0 || other_polygons.size() == 0) {
++    mgr.set_output_item_values_total_number(2, 0);
++    mgr.set_output_row_size(0);
++    return 0;
++  }
++  auto start = std::chrono::steady_clock::now();
++  Layer left, right;
++  if (!to_layer(polygons, left) || !to_layer(other_polygons, right)) {
++    return mgr.error_message(kNeedsUncompressed);
++  }
++  const double in_ms = ms_since(start);
++
++  // The bridge keeps its right side on the GPU, so that must be the smaller one.
++  start = std::chrono::steady_clock::now();
++  const auto left_input = left.input();
++  const auto right_input = right.input();
++  const bool swapped = right_input.vertices > left_input.vertices;
++  cugeo_bridge_output out{};
++  char error[512] = "";
++  if (bridge.intersection(swapped ? &right_input : &left_input,
++                          swapped ? &left_input : &right_input,
++                          device_bytes(),
++                          kClipBatchRows,
++                          &out,
++                          error,
++                          sizeof(error))) {
++    return mgr.error_message(error);
++  }
++  std::unique_ptr<cugeo_bridge_output, decltype(bridge.release)> guard(&out, bridge.release);
++  left.coords.reset();
++  right.coords.reset();
++  const double gpu_ms = ms_since(start);
++  if (out.rows > static_cast<uint64_t>(std::numeric_limits<int32_t>::max())) {
++    return mgr.ERROR_MESSAGE("cugeo_intersection found too many pairs for one result");
++  }
++
++  start = std::chrono::steady_clock::now();
++  mgr.set_output_item_values_total_number(2, out.vertices - out.rings);
++  mgr.set_output_row_size(out.rows);
++  if (out.rows == 0) {
++    return 0;  // no output buffer exists to write to
++  }
++  const uint64_t* rows = swapped ? out.right_rows : out.left_rows;
++  const uint64_t* other_rows = swapped ? out.left_rows : out.right_rows;
++  for (uint64_t i = 0; i < out.rows; ++i) {
++    output_ids[i] = ids[rows[i]];
++    output_other_ids[i] = other_ids[other_rows[i]];
++  }
++  const auto failure = from_output(out, output_polygons);
++  if (!failure.empty()) {
++    return mgr.error_message(failure.c_str());
++  }
++  LOG(INFO) << "cugeo_intersection rows=" << left_input.rows << " x " << right_input.rows
++            << " pairs=" << out.rows << " vertices_out=" << out.vertices
++            << " batches=" << out.batches << " convert_in_ms=" << in_ms
++            << " gpu_total_ms=" << gpu_ms << " (upload=" << out.upload_ms
++            << " pairs=" << out.pairs_ms << " clip=" << out.compute_ms
++            << " download=" << out.download_ms << ") convert_out_ms=" << ms_since(start)
++            << " cugeo_peak_mib=" << out.device_peak_bytes / 1048576;
++  return out.rows;
++}
++
+ }  // namespace
+ 
+ EXTENSION_NOINLINE_HOST
+@@ -279,7 +400,7 @@ int32_t cugeo_buffer__cpu_1(TableFunctionManager& mgr,
+                             const double distance,
+                             Column<int32_t>& output_ids,
+                             Column<GeoMultiPolygon>& output_polygons) {
+-  return buffer_impl<false>(mgr, ids, polygons, distance, output_ids, output_polygons);
++  return buffer_impl(mgr, ids, polygons, distance, output_ids, output_polygons);
+ }
+ 
+ EXTENSION_NOINLINE_HOST
+@@ -289,7 +410,83 @@ int32_t cugeo_buffer__cpu_2(TableFunctionManager& mgr,
+                             const double distance,
+                             Column<int32_t>& output_ids,
+                             Column<GeoMultiPolygon>& output_polygons) {
+-  return buffer_impl<true>(mgr, ids, polygons, distance, output_ids, output_polygons);
++  return buffer_impl(mgr, ids, polygons, distance, output_ids, output_polygons);
++}
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_intersection__cpu_1(TableFunctionManager& mgr,
++                                  const Column<int32_t>& ids,
++                                  const Column<GeoPolygon>& polygons,
++                                  const Column<int32_t>& other_ids,
++                                  const Column<GeoPolygon>& other_polygons,
++                                  Column<int32_t>& output_ids,
++                                  Column<int32_t>& output_other_ids,
++                                  Column<GeoMultiPolygon>& output_polygons) {
++  return intersection_impl(mgr,
++                           ids,
++                           polygons,
++                           other_ids,
++                           other_polygons,
++                           output_ids,
++                           output_other_ids,
++                           output_polygons);
++}
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_intersection__cpu_2(TableFunctionManager& mgr,
++                                  const Column<int32_t>& ids,
++                                  const Column<GeoPolygon>& polygons,
++                                  const Column<int32_t>& other_ids,
++                                  const Column<GeoMultiPolygon>& other_polygons,
++                                  Column<int32_t>& output_ids,
++                                  Column<int32_t>& output_other_ids,
++                                  Column<GeoMultiPolygon>& output_polygons) {
++  return intersection_impl(mgr,
++                           ids,
++                           polygons,
++                           other_ids,
++                           other_polygons,
++                           output_ids,
++                           output_other_ids,
++                           output_polygons);
++}
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_intersection__cpu_3(TableFunctionManager& mgr,
++                                  const Column<int32_t>& ids,
++                                  const Column<GeoMultiPolygon>& polygons,
++                                  const Column<int32_t>& other_ids,
++                                  const Column<GeoPolygon>& other_polygons,
++                                  Column<int32_t>& output_ids,
++                                  Column<int32_t>& output_other_ids,
++                                  Column<GeoMultiPolygon>& output_polygons) {
++  return intersection_impl(mgr,
++                           ids,
++                           polygons,
++                           other_ids,
++                           other_polygons,
++                           output_ids,
++                           output_other_ids,
++                           output_polygons);
++}
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_intersection__cpu_4(TableFunctionManager& mgr,
++                                  const Column<int32_t>& ids,
++                                  const Column<GeoMultiPolygon>& polygons,
++                                  const Column<int32_t>& other_ids,
++                                  const Column<GeoMultiPolygon>& other_polygons,
++                                  Column<int32_t>& output_ids,
++                                  Column<int32_t>& output_other_ids,
++                                  Column<GeoMultiPolygon>& output_polygons) {
++  return intersection_impl(mgr,
++                           ids,
++                           polygons,
++                           other_ids,
++                           other_polygons,
++                           output_ids,
++                           output_other_ids,
++                           output_polygons);
+ }
+ 
+-#endif  // __CUDACC__
+\ No newline at end of file
++#endif  // __CUDACC__
+diff --git a/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.h b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.h
+index 867646fe1..4ae46e940 100755
+--- a/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.h
++++ b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.h
+@@ -13,6 +13,10 @@
+ /*
+   UDTF: cugeo_buffer__cpu_1(TableFunctionManager, Cursor<Column<int32_t> id, Column<GeoPolygon> geom>, double distance) -> Column<int32_t> id, Column<GeoMultiPolygon> geom
+   UDTF: cugeo_buffer__cpu_2(TableFunctionManager, Cursor<Column<int32_t> id, Column<GeoMultiPolygon> geom>, double distance) -> Column<int32_t> id, Column<GeoMultiPolygon> geom
++  UDTF: cugeo_intersection__cpu_1(TableFunctionManager, Cursor<Column<int32_t> id, Column<GeoPolygon> geom>, Cursor<Column<int32_t> other_id, Column<GeoPolygon> other_geom>) -> Column<int32_t> id, Column<int32_t> other_id, Column<GeoMultiPolygon> geom
++  UDTF: cugeo_intersection__cpu_2(TableFunctionManager, Cursor<Column<int32_t> id, Column<GeoPolygon> geom>, Cursor<Column<int32_t> other_id, Column<GeoMultiPolygon> other_geom>) -> Column<int32_t> id, Column<int32_t> other_id, Column<GeoMultiPolygon> geom
++  UDTF: cugeo_intersection__cpu_3(TableFunctionManager, Cursor<Column<int32_t> id, Column<GeoMultiPolygon> geom>, Cursor<Column<int32_t> other_id, Column<GeoPolygon> other_geom>) -> Column<int32_t> id, Column<int32_t> other_id, Column<GeoMultiPolygon> geom
++  UDTF: cugeo_intersection__cpu_4(TableFunctionManager, Cursor<Column<int32_t> id, Column<GeoMultiPolygon> geom>, Cursor<Column<int32_t> other_id, Column<GeoMultiPolygon> other_geom>) -> Column<int32_t> id, Column<int32_t> other_id, Column<GeoMultiPolygon> geom
+ */
+ // clang-format on
+ 
+@@ -32,4 +36,44 @@ int32_t cugeo_buffer__cpu_2(TableFunctionManager& mgr,
+                             Column<int32_t>& output_ids,
+                             Column<GeoMultiPolygon>& output_polygons);
+ 
+-#endif  // __CUDACC__
+\ No newline at end of file
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_intersection__cpu_1(TableFunctionManager& mgr,
++                                  const Column<int32_t>& ids,
++                                  const Column<GeoPolygon>& polygons,
++                                  const Column<int32_t>& other_ids,
++                                  const Column<GeoPolygon>& other_polygons,
++                                  Column<int32_t>& output_ids,
++                                  Column<int32_t>& output_other_ids,
++                                  Column<GeoMultiPolygon>& output_polygons);
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_intersection__cpu_2(TableFunctionManager& mgr,
++                                  const Column<int32_t>& ids,
++                                  const Column<GeoPolygon>& polygons,
++                                  const Column<int32_t>& other_ids,
++                                  const Column<GeoMultiPolygon>& other_polygons,
++                                  Column<int32_t>& output_ids,
++                                  Column<int32_t>& output_other_ids,
++                                  Column<GeoMultiPolygon>& output_polygons);
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_intersection__cpu_3(TableFunctionManager& mgr,
++                                  const Column<int32_t>& ids,
++                                  const Column<GeoMultiPolygon>& polygons,
++                                  const Column<int32_t>& other_ids,
++                                  const Column<GeoPolygon>& other_polygons,
++                                  Column<int32_t>& output_ids,
++                                  Column<int32_t>& output_other_ids,
++                                  Column<GeoMultiPolygon>& output_polygons);
++
++EXTENSION_NOINLINE_HOST
++int32_t cugeo_intersection__cpu_4(TableFunctionManager& mgr,
++                                  const Column<int32_t>& ids,
++                                  const Column<GeoMultiPolygon>& polygons,
++                                  const Column<int32_t>& other_ids,
++                                  const Column<GeoMultiPolygon>& other_polygons,
++                                  Column<int32_t>& output_ids,
++                                  Column<int32_t>& output_other_ids,
++                                  Column<GeoMultiPolygon>& output_polygons);
++
++#endif  // __CUDACC__
+diff --git a/QueryEngine/TableFunctions/SystemFunctions/cugeo_bridge.h b/QueryEngine/TableFunctions/SystemFunctions/cugeo_bridge.h
+index 03866565b..a022fbede 100755
+--- a/QueryEngine/TableFunctions/SystemFunctions/cugeo_bridge.h
++++ b/QueryEngine/TableFunctions/SystemFunctions/cugeo_bridge.h
+@@ -30,7 +30,10 @@ typedef struct {
+   int64_t* ring_vertices;
+   double* x;
+   double* y;
+-  double upload_ms, buffer_ms, download_ms;
++  /* intersection only: the input rows each output row came from, else null */
++  uint64_t* left_rows;
++  uint64_t* right_rows;
++  double upload_ms, pairs_ms, compute_ms, download_ms;
+   uint64_t batches, device_peak_bytes;
+ } cugeo_bridge_output;
+ 
+@@ -44,6 +47,17 @@ int cugeo_bridge_buffer(const cugeo_bridge_input* in,
+                         cugeo_bridge_output* out,
+                         char* error,
+                         uint64_t error_size);
++/* Finds every pair of rows that intersect, and gives the polygonal part of their intersection.
++ * A pair that only touches has no part. Null and empty rows pair with nothing. The right side
++ * stays on the GPU throughout, the left side goes through in batches, so put the larger side
++ * left. Output rows are ordered by left row, then right row. */
++int cugeo_bridge_intersection(const cugeo_bridge_input* left,
++                              const cugeo_bridge_input* right,
++                              uint64_t device_bytes,
++                              uint64_t batch_rows,
++                              cugeo_bridge_output* out,
++                              char* error,
++                              uint64_t error_size);
+ void cugeo_bridge_release(cugeo_bridge_output* out);
+ 
+ #ifdef __cplusplus
+diff --git a/QueryEngine/TableFunctions/TableFunctionsFactory.cpp b/QueryEngine/TableFunctions/TableFunctionsFactory.cpp
+index 98c2e824d..5703355aa 100644
+--- a/QueryEngine/TableFunctions/TableFunctionsFactory.cpp
++++ b/QueryEngine/TableFunctions/TableFunctionsFactory.cpp
+@@ -352,6 +352,7 @@ bool is_table_function_whitelisted(std::string_view const function_name) {
+   // These lists must be in alphabetical order (enforced at compile-time)
+   constexpr std::string_view whitelisted_table_functions[]{
+       "cugeo_buffer",
++      "cugeo_intersection",
+       "dbscan",
+       "decision_tree_reg_fit",
+       "gbt_reg_fit",
+-- 
+2.43.0
+
+
+From 99ebd5634878774cbdd6f38c56d5edc6b71596f2 Mon Sep 17 00:00:00 2001
+From: root <root@dellGPU.localdomain>
+Date: Fri, 25 Dec 2026 23:00:35 -0500
+Subject: [PATCH 6/6] Skip shapes clearly outside the other layer before
+ clipping
+
+A coarse grid marks the shorter layer's boxes; rows that touch no marked cell
+cannot intersect it and are not sent to the GPU.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../SystemFunctions/CuGeoTableFunctions.cpp   | 148 ++++++++++++++++--
+ 1 file changed, 137 insertions(+), 11 deletions(-)
+
+diff --git a/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
+index 6b67e46af..d4cc3e069 100755
+--- a/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
++++ b/QueryEngine/TableFunctions/SystemFunctions/CuGeoTableFunctions.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include <algorithm>
+ #include <chrono>
++#include <cmath>
+ #include <cstdlib>
+ #include <limits>
+ #include <memory>
+@@ -104,6 +105,10 @@ struct Layer {
+   std::vector<uint8_t> valid, families;
+   std::vector<uint64_t> row_parts, part_rings, ring_vertices;
+   std::unique_ptr<double[]> coords;
++  bool filtered{false};
++  std::vector<int64_t> kept;  // when filtered, the column's row for each row here
++
++  int64_t source_row(const uint64_t row) const { return filtered ? kept[row] : row; }
+ 
+   cugeo_bridge_input input() const {
+     return {valid.size(),
+@@ -119,27 +124,132 @@ struct Layer {
+   }
+ };
+ 
+-// Counts, then fills. Returns false when the column is compressed.
++struct Box {
++  double x0{std::numeric_limits<double>::infinity()}, y0{x0}, x1{-x0}, y1{-x0};
++  bool finite{true};
++
++  void add(const double x, const double y) {
++    finite &= std::isfinite(x) && std::isfinite(y);
++    x0 = std::min(x0, x);
++    y0 = std::min(y0, y);
++    x1 = std::max(x1, x);
++    y1 = std::max(y1, y);
++  }
++};
++
++// Marks the cells that the boxes of a layer's rows touch. Two boxes that meet have a point in
++// common, and so a cell, because both sides use the same rounding: a shape that touches no
++// marked cell cannot intersect the layer.
++class Grid {
++ public:
++  explicit Grid(const Layer& layer) : cells_(kSide * kSide) {
++    const int64_t rows = layer.valid.size();
++    std::vector<Box> boxes(rows);
++    for (int64_t i = 0; i < rows; ++i) {
++      const uint64_t ring0 = layer.part_rings[layer.row_parts[i]];
++      const uint64_t ring1 = layer.part_rings[layer.row_parts[i + 1]];
++      for (uint64_t v = layer.ring_vertices[ring0]; v < layer.ring_vertices[ring1]; ++v) {
++        boxes[i].add(layer.coords[4 * v], layer.coords[4 * v + 1]);
++        extent_.add(layer.coords[4 * v], layer.coords[4 * v + 1]);
++      }
++    }
++    for (const auto& box : boxes) {
++      if (!extent_.finite || box.x0 > box.x1) {
++        continue;
++      }
++      for (int64_t y = row(box.y0); y <= row(box.y1); ++y) {
++        std::fill(cells_.begin() + y * kSide + column(box.x0),
++                  cells_.begin() + y * kSide + column(box.x1) + 1,
++                  1);
++      }
++    }
++  }
++
++  bool may_meet(const Box& box) const {
++    if (!extent_.finite || !box.finite) {
++      return true;  // leave odd coordinates to cuGeo
++    }
++    if (!(box.x0 <= extent_.x1 && box.x1 >= extent_.x0 && box.y0 <= extent_.y1 &&
++          box.y1 >= extent_.y0)) {
++      return false;
++    }
++    for (int64_t y = row(box.y0); y <= row(box.y1); ++y) {
++      for (int64_t x = column(box.x0); x <= column(box.x1); ++x) {
++        if (cells_[y * kSide + x]) {
++          return true;
++        }
++      }
++    }
++    return false;
++  }
++
++ private:
++  static constexpr int64_t kSide = 1024;
++
++  static int64_t cell(const double value, const double low, const double high) {
++    const double at = (value - low) / (high - low) * kSide;
++    return at >= kSide ? kSide - 1 : at > 0 ? static_cast<int64_t>(at) : 0;  // NaN gives 0
++  }
++  int64_t column(const double x) const { return cell(x, extent_.x0, extent_.x1); }
++  int64_t row(const double y) const { return cell(y, extent_.y0, extent_.y1); }
++
++  Box extent_;
++  std::vector<uint8_t> cells_;
++};
++
++// Counts, then fills. Returns false when the column is compressed. With a grid, only the rows
++// that may meet it are taken.
+ template <typename GeoColumn>
+-bool to_layer(const GeoColumn& polygons, Layer& layer) {
++bool to_layer(const GeoColumn& polygons, Layer& layer, const Grid* grid = nullptr) {
+   constexpr bool IS_MULTI = std::is_same_v<GeoColumn, Column<GeoMultiPolygon>>;
+-  const int64_t rows = polygons.size();
++  int64_t rows = polygons.size();
+   FlatBufferManager in{polygons.flatbuffer_};
+   if (in.getNestedArrayMetadata()->value_type != FlatBufferManager::ValueType::PointFloat64) {
+     return false;
+   }
++  std::vector<Item> items(rows);
++  const auto read = [&](const int64_t i) {
++    return in.getItem<NESTED_ARRAY_NDIM>(i, items[i]) == FlatBufferManager::Status::Success &&
++           !items[i].is_null;
++  };
++  if (grid) {
++    std::vector<uint8_t> keep(rows);
++    parallel_rows(rows, [&](const int64_t first, const int64_t last) {
++      for (int64_t i = first; i < last; ++i) {
++        if (!read(i)) {
++          continue;
++        }
++        const auto& item = items[i];
++        const int32_t level = IS_MULTI ? 1 : 0;
++        const double* points = reinterpret_cast<const double*>(item.values);
++        Box box;
++        for (int32_t r = 0; r < item.sizes_lengths[level]; ++r) {
++          for (int32_t v = 0; v < item.sizes_buffers[level][r]; ++v, points += 2) {
++            box.add(points[0], points[1]);
++          }
++        }
++        keep[i] = grid->may_meet(box);
++      }
++    });
++    for (int64_t i = 0; i < rows; ++i) {
++      if (keep[i]) {
++        items[layer.kept.size()] = items[i];
++        layer.kept.push_back(i);
++      }
++    }
++    layer.filtered = true;
++    rows = layer.kept.size();
++  }
+   layer.valid.resize(rows);
+   layer.families.assign(rows, IS_MULTI ? 6 : 3);
+   layer.row_parts.resize(rows + 1);
+   auto& valid = layer.valid;
+   auto& row_parts = layer.row_parts;
+   std::vector<uint64_t> row_rings(rows + 1), row_vertices(rows + 1);
+-  std::vector<Item> items(rows);
+   parallel_rows(rows, [&](const int64_t first, const int64_t last) {
+     for (int64_t i = first; i < last; ++i) {
+-      auto& item = items[i];
+-      const auto status = in.getItem<NESTED_ARRAY_NDIM>(i, item);
+-      valid[i] = status == FlatBufferManager::Status::Success && !item.is_null;
++      const auto& item = items[i];
++      valid[i] = grid || read(i);
+       if (!valid[i]) {
+         continue;
+       }
+@@ -336,7 +446,22 @@ int32_t intersection_impl(TableFunctionManager& mgr,
+   }
+   auto start = std::chrono::steady_clock::now();
+   Layer left, right;
+-  if (!to_layer(polygons, left) || !to_layer(other_polygons, right)) {
++  // The longer side skips the rows that are clearly outside the shorter one.
++  bool converted;
++  if (polygons.size() >= other_polygons.size()) {
++    converted = to_layer(other_polygons, right);
++    if (converted) {
++      const Grid grid(right);
++      converted = to_layer(polygons, left, &grid);
++    }
++  } else {
++    converted = to_layer(polygons, left);
++    if (converted) {
++      const Grid grid(left);
++      converted = to_layer(other_polygons, right, &grid);
++    }
++  }
++  if (!converted) {
+     return mgr.error_message(kNeedsUncompressed);
+   }
+   const double in_ms = ms_since(start);
+@@ -374,14 +499,15 @@ int32_t intersection_impl(TableFunctionManager& mgr,
+   const uint64_t* rows = swapped ? out.right_rows : out.left_rows;
+   const uint64_t* other_rows = swapped ? out.left_rows : out.right_rows;
+   for (uint64_t i = 0; i < out.rows; ++i) {
+-    output_ids[i] = ids[rows[i]];
+-    output_other_ids[i] = other_ids[other_rows[i]];
++    output_ids[i] = ids[left.source_row(rows[i])];
++    output_other_ids[i] = other_ids[right.source_row(other_rows[i])];
+   }
+   const auto failure = from_output(out, output_polygons);
+   if (!failure.empty()) {
+     return mgr.error_message(failure.c_str());
+   }
+-  LOG(INFO) << "cugeo_intersection rows=" << left_input.rows << " x " << right_input.rows
++  LOG(INFO) << "cugeo_intersection rows=" << polygons.size() << " x " << other_polygons.size()
++            << " sent=" << left_input.rows << " x " << right_input.rows
+             << " pairs=" << out.rows << " vertices_out=" << out.vertices
+             << " batches=" << out.batches << " convert_in_ms=" << in_ms
+             << " gpu_total_ms=" << gpu_ms << " (upload=" << out.upload_ms
+-- 
+2.43.0
+

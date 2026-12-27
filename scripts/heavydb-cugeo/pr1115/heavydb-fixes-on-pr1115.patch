@@ -1,0 +1,352 @@
+diff --git a/QueryEngine/ColumnarResults.cpp b/QueryEngine/ColumnarResults.cpp
+index d645105f6..9b9ab49f8 100644
+--- a/QueryEngine/ColumnarResults.cpp
++++ b/QueryEngine/ColumnarResults.cpp
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include "ColumnarResults.h"
++#include "Shared/scope.h"
+ #include "Descriptors/RowSetMemoryOwner.h"
+ #include "ErrorHandling.h"
+ #include "Execute.h"
+@@ -442,6 +443,27 @@ int64_t computeTotalNofValuesForColumnTextEncodingNone(const ResultSet& rows,
+       std::plus<int64_t>());
+ }
+ 
++// Raw coordinates can be copied into a FlatBuffer when both sides store them the same
++// way. Points keep the text path: their NULL is a sentinel value, not an empty datum.
++bool can_copy_raw_geo_coords(const ResultSet& rows,
++                             const std::vector<SQLTypeInfo>& target_types) {
++  bool has_geo = false;
++  for (size_t i = 0; i < target_types.size(); ++i) {
++    const auto& ti = target_types[i];
++    if (!ti.is_geometry()) {
++      continue;
++    }
++    const auto& src_ti = rows.getColType(i);
++    if (!ti.usesFlatBuffer() || src_ti.usesFlatBuffer() || ti.get_type() == kPOINT ||
++        src_ti.get_type() != ti.get_type() ||
++        src_ti.get_compression() != ti.get_compression()) {
++      return false;
++    }
++    has_geo = true;
++  }
++  return has_geo;
++}
++
+ }  // namespace
+ 
+ ColumnarResults::ColumnarResults(std::shared_ptr<RowSetMemoryOwner> row_set_mem_owner,
+@@ -490,6 +512,16 @@ ColumnarResults::ColumnarResults(std::shared_ptr<RowSetMemoryOwner> row_set_mem_
+     }
+   }
+ 
++  // Without this, every shape is written as WKT and parsed again, once to count its
++  // points and once to copy it.
++  const auto saved_geo_return_type = rows.geo_return_type_;
++  ScopeGuard restore_geo_return_type = [&rows, saved_geo_return_type] {
++    rows.geo_return_type_ = saved_geo_return_type;
++  };
++  if (can_copy_raw_geo_coords(rows, target_types_)) {
++    rows.geo_return_type_ = ResultSet::GeoReturnType::GeoTargetValuePtr;
++  }
++
+   for (size_t i = 0; i < num_columns; ++i) {
+     if ((selected_column_idx_ && i != *selected_column_idx_) ||
+         (!selected_columns_.empty() && !selected_columns_[i])) {
+@@ -775,6 +807,145 @@ std::unique_ptr<ColumnarResults> ColumnarResults::mergeColumnBuffers(
+   return merged_results;
+ }
+ 
++namespace {
++
++// One shape as raw buffers. sizes[0] and sizes[1] follow the FlatBuffer nesting order.
++struct RawGeoItem {
++  const int8_t* coords{nullptr};
++  int64_t nof_values{0};
++  const int32_t* sizes[2]{nullptr, nullptr};
++  int32_t sizes_lengths[2]{0, 0};
++  bool is_null{true};
++};
++
++RawGeoItem get_raw_geo_item(const TargetValue& col_val, const size_t value_size) {
++  const auto geo = boost::get<GeoTargetValuePtr>(&col_val);
++  RawGeoItem item;
++  if (!geo) {
++    // makeGeoTargetValue returns a null string for a NULL kept in separate varlen storage
++    const auto scalar = boost::get<ScalarTargetValue>(&col_val);
++    CHECK(scalar);
++    const auto str = boost::get<NullableString>(scalar);
++    CHECK(str && !boost::get<std::string>(str));
++    return item;
++  }
++  const auto set = [&](const std::shared_ptr<VarlenDatum>& coords,
++                       std::initializer_list<const VarlenDatum*> sizes) {
++    if (!coords || !coords->pointer || coords->is_null) {
++      return;
++    }
++    item.is_null = false;
++    item.coords = coords->pointer;
++    item.nof_values = coords->length / value_size;
++    size_t i = 0;
++    for (const auto* datum : sizes) {
++      CHECK(datum && datum->pointer);
++      item.sizes[i] = reinterpret_cast<const int32_t*>(datum->pointer);
++      item.sizes_lengths[i++] = datum->length / sizeof(int32_t);
++    }
++  };
++  if (const auto g = boost::get<GeoPolyTargetValuePtr>(geo)) {
++    set(g->coords_data, {g->ring_sizes_data.get()});
++  } else if (const auto g = boost::get<GeoMultiPolyTargetValuePtr>(geo)) {
++    set(g->coords_data, {g->poly_rings_data.get(), g->ring_sizes_data.get()});
++  } else if (const auto g = boost::get<GeoLineStringTargetValuePtr>(geo)) {
++    set(g->coords_data, {});
++  } else if (const auto g = boost::get<GeoMultiLineStringTargetValuePtr>(geo)) {
++    set(g->coords_data, {g->linestring_sizes_data.get()});
++  } else if (const auto g = boost::get<GeoMultiPointTargetValuePtr>(geo)) {
++    set(g->coords_data, {});
++  } else {
++    UNREACHABLE();
++  }
++  return item;
++}
++
++// Fills one FlatBuffer column from many threads. A block of rows reserves its share of
++// the buffers under the lock, and copies without it. Every item writes only the offsets
++// where it starts; finish() writes where the last one ends.
++class BulkGeoWriter {
++ public:
++  explicit BulkGeoWriter(int8_t* buffer) : m_{buffer}, ndims_(m_.getNDims()) {
++    CHECK(m_.isNestedArray());
++    CHECK_EQ(m_.getNestedArrayWorker()->specified_items_count, 0);
++  }
++
++  size_t valueSize() const { return m_.getValueSize(); }
++
++  void write(const int64_t first_index, const std::vector<RawGeoItem>& items) {
++    int64_t nof_values = 0;
++    int64_t nof_sizes = 0;
++    for (const auto& item : items) {
++      nof_values += item.nof_values;
++      nof_sizes += 1 + item.sizes_lengths[0] + item.sizes_lengths[1];
++    }
++    int64_t slot, value, size;
++    {
++      std::lock_guard<std::mutex> lock(mutex_);
++      slot = next_item_;
++      value = next_value_;
++      size = next_size_;
++      next_item_ += items.size();
++      next_value_ += nof_values;
++      next_size_ += nof_sizes;
++    }
++    const auto* metadata = m_.getNestedArrayMetadata();
++    CHECK_LE(first_index + static_cast<int64_t>(items.size()), m_.itemsCount());
++    CHECK_LE(slot + static_cast<int64_t>(items.size()), m_.itemsCount());
++    CHECK_LE(value + nof_values, metadata->total_values_count);
++    CHECK_LE(size + nof_sizes, metadata->total_sizes_count);
++    auto* storage_indices = m_.get_storage_indices();
++    auto* values_offsets = m_.get_values_offsets();
++    auto* sizes_offsets = m_.get_sizes_offsets();
++    auto* sizes_buffer = m_.get_sizes_buffer();
++    auto* values_buffer = m_.get_values_buffer();
++    const auto value_size = valueSize();
++    for (size_t i = 0; i < items.size(); ++i, ++slot) {
++      const auto& item = items[i];
++      storage_indices[first_index + i] = slot;
++      auto* item_sizes_offsets = sizes_offsets + slot * ndims_;
++      item_sizes_offsets[0] = size;
++      if (item.is_null) {
++        values_offsets[slot] = -(value + 1);
++        sizes_buffer[size++] = 0;
++        for (size_t d = 1; d < ndims_; ++d) {
++          item_sizes_offsets[d] = size;
++        }
++        continue;
++      }
++      values_offsets[slot] = value;
++      sizes_buffer[size++] =
++          ndims_ == 1 ? static_cast<int32_t>(item.nof_values) : item.sizes_lengths[0];
++      for (size_t d = 1; d < ndims_; ++d) {
++        item_sizes_offsets[d] = size;
++        std::memcpy(sizes_buffer + size,
++                    item.sizes[d - 1],
++                    item.sizes_lengths[d - 1] * sizeof(int32_t));
++        size += item.sizes_lengths[d - 1];
++      }
++      std::memcpy(
++          values_buffer + value * value_size, item.coords, item.nof_values * value_size);
++      value += item.nof_values;
++    }
++  }
++
++  void finish() {
++    m_.get_values_offsets()[next_item_] = next_value_;
++    m_.get_sizes_offsets()[next_item_ * ndims_] = next_size_;
++    m_.getNestedArrayWorker()->specified_items_count = next_item_;
++  }
++
++ private:
++  FlatBufferManager m_;
++  const size_t ndims_;
++  std::mutex mutex_;
++  int64_t next_item_{0};
++  int64_t next_value_{0};
++  int64_t next_size_{0};
++};
++
++}  // namespace
++
+ /**
+  * This function iterates through the result set (using the getRowAtNoTranslation and
+  * getNextRow family of functions) and writes back the results into output column buffers.
+@@ -802,10 +973,77 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+     }
+     std::mutex write_mutex;
+ 
++    const bool bulk_geo =
++        rows.geo_return_type_ == ResultSet::GeoReturnType::GeoTargetValuePtr;
++    std::vector<std::unique_ptr<BulkGeoWriter>> geo_writers(num_columns);
++    for (size_t col_idx = 0; bulk_geo && col_idx < num_columns; ++col_idx) {
++      if (target_types_[col_idx].is_geometry()) {
++        geo_writers[col_idx] = std::make_unique<BulkGeoWriter>(column_buffers_[col_idx]);
++      }
++    }
++    // Writes output rows [first_row, first_row + row_count); entry_of gives the result set
++    // entry of the i-th of them.
++    const auto write_rows_in_blocks = [&](const size_t first_row,
++                                          const size_t row_count,
++                                          const auto& entry_of) {
++      constexpr size_t block_size = 4096;
++      std::vector<std::vector<TargetValue>> block;  // owns coordinates fetched from GPU
++      std::vector<RawGeoItem> items;
++      for (size_t begin = 0; begin < row_count; begin += block_size) {
++        const auto end = std::min(begin + block_size, row_count);
++        if (g_enable_non_kernel_time_query_interrupt) {
++          checkInterruption(0);
++        }
++        block.clear();
++        for (size_t i = begin; i < end; ++i) {
++          block.push_back(rows.getRowAtNoTranslations(entry_of(i)));
++          CHECK(!block.back().empty());
++        }
++        for (size_t col_idx = 0; col_idx < num_columns; ++col_idx) {
++          if (const auto& writer = geo_writers[col_idx]) {
++            items.clear();
++            for (const auto& row : block) {
++              items.push_back(get_raw_geo_item(row[col_idx], writer->valueSize()));
++            }
++            writer->write(first_row + begin, items);
++          } else {
++            for (size_t i = begin; i < end; ++i) {
++              writeBackCell(block[i - begin][col_idx],
++                            first_row + i,
++                            target_types_[col_idx],
++                            column_buffers_[col_idx],
++                            &write_mutex);
++            }
++          }
++        }
++      }
++    };
++    const auto finish_geo_writers = [&] {
++      for (const auto& writer : geo_writers) {
++        if (writer) {
++          writer->finish();
++        }
++      }
++    };
++
+     if (logical_row_count == entry_count) {
+       num_rows_ = entry_count;
+       std::vector<threading::future<void>> conversion_threads;
+       conversion_threads.reserve(intervals.size());
++      if (bulk_geo) {
++        for (size_t interval_idx = 0; interval_idx < intervals.size(); ++interval_idx) {
++          conversion_threads.push_back(threading::async([&, interval_idx] {
++            const auto interval = intervals[interval_idx];
++            write_rows_in_blocks(interval.begin,
++                                 interval.end - interval.begin,
++                                 [&](const size_t i) { return interval.begin + i; });
++          }));
++        }
++        finish_compaction_workers(conversion_threads);
++        finish_geo_writers();
++        rows.setCachedRowCount(num_rows_);
++        return;
++      }
+       const auto do_work = [num_columns, &rows, &intervals, &write_mutex, this](
+                                const size_t interval_idx) {
+         const auto interval = intervals[interval_idx];
+@@ -830,7 +1068,8 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+       return;
+     }
+ 
+-    if (row_order_mode_ == RowOrderMode::Unordered && !rows.isTruncated()) {
++    // The ordered path below is also valid for unordered rows, and can write in blocks.
++    if (row_order_mode_ == RowOrderMode::Unordered && !rows.isTruncated() && !bulk_geo) {
+       std::atomic<size_t> row_idx{0};
+       std::vector<threading::future<void>> conversion_threads;
+       conversion_threads.reserve(intervals.size());
+@@ -900,9 +1139,21 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+     std::vector<threading::future<void>> conversion_threads;
+     conversion_threads.reserve(intervals.size());
+     const auto do_work =
+-        [num_columns, &rows, &row_indices, &row_offsets, &write_mutex, this](
+-            const size_t interval_idx) {
++        [num_columns,
++         &rows,
++         &row_indices,
++         &row_offsets,
++         &write_mutex,
++         &write_rows_in_blocks,
++         bulk_geo,
++         this](const size_t interval_idx) {
+           auto cur_row_idx = row_offsets[interval_idx];
++          if (bulk_geo) {
++            const auto& entries = row_indices[interval_idx];
++            write_rows_in_blocks(
++                cur_row_idx, entries.size(), [&](const size_t i) { return entries[i]; });
++            return;
++          }
+           for (const auto i : row_indices[interval_idx]) {
+             if (g_enable_non_kernel_time_query_interrupt) {
+               checkInterruption(i);
+@@ -927,6 +1178,7 @@ void ColumnarResults::materializeAllColumnsThroughIteration(const ResultSet& row
+     }
+ 
+     finish_compaction_workers(conversion_threads);
++    finish_geo_writers();
+ 
+     rows.setCachedRowCount(num_rows_);
+     return;
+@@ -1129,7 +1381,11 @@ void writeBackCellGeoNestedArray(FlatBufferManager& m,
+   } else if (const auto tv = boost::get<GeoTargetValuePtr>(&col_val)) {
+     const auto s = boost::get<GeoTypeTargetValuePtr>(tv);
+     CHECK(s);
+-    if (s->coords_data == nullptr || s->coords_data->pointer == nullptr) {
++    if (s->coords_data == nullptr || s->coords_data->pointer == nullptr ||
++        s->coords_data->is_null) {
++      auto lock_scope =
++          (write_mutex == nullptr ? std::unique_lock<std::mutex>()
++                                  : std::unique_lock<std::mutex>(*write_mutex));
+       status = m.setNull(index);
+     } else {
+       const VarlenDatum* d = s->coords_data.get();
+diff --git a/QueryEngine/Execute.cpp b/QueryEngine/Execute.cpp
+index ac1f7eec9..e8b52a5bb 100644
+--- a/QueryEngine/Execute.cpp
++++ b/QueryEngine/Execute.cpp
+@@ -7850,7 +7850,10 @@ FetchResult Executor::fetchChunks(
+         CHECK_GE(info.local_col_id, 0);
+         const auto& target_type = ra_exe_unit.target_exprs[target_idx]->get_type_info();
+         const auto physical_column_count =
+-            target_type.is_geometry() ? target_type.get_physical_coord_cols() : 1;
++            // FlatBuffer storage, such as a table function's output, is one column.
++            target_type.is_geometry() && !target_type.usesFlatBuffer()
++                ? target_type.get_physical_coord_cols()
++                : 1;
+         CHECK_GT(physical_column_count, 0);
+         for (int physical_column_idx = 0; physical_column_idx < physical_column_count;
+              ++physical_column_idx) {

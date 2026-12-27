@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Use the parts you need: places with a similar character</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font:15px/1.45 system-ui,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); height:100vh; display:grid; grid-template-columns:minmax(0,1fr) 440px; }
+#map { position:relative; overflow:hidden; background:var(--bg); cursor:crosshair; touch-action:none; }
+#world { position:absolute; left:0; top:0; width:2745px; height:2745px; transform-origin:0 0; }
+#world img { width:100%; height:100%; display:block; user-select:none; }
+#world svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+#world rect { fill:none; vector-effect:non-scaling-stroke; }
+#world .hit { stroke:var(--hit); stroke-width:2; fill:var(--hit-fill); } #world .hit.top { stroke-width:4; } #world .hit.on { stroke:var(--mark); stroke-width:6; }
+#world .pick { stroke:var(--pick); stroke-width:5; }
+#zoom { position:absolute; right:12px; top:12px; display:grid; gap:6px; }
+#zoom button { width:38px; height:38px; font-size:20px; }
+#credit { position:absolute; left:0; right:0; bottom:0; padding:5px 10px; font-size:12px; color:var(--ink); background:var(--glass); }
+aside { overflow-y:auto; background:var(--paper); border-left:1px solid var(--line); padding:18px 20px 28px; }
+h1 { font-size:21px; line-height:1.25; margin:0 0 6px; } h2 { font-size:15px; margin:22px 0 8px; }
+p { margin:0 0 10px; } .soft { color:var(--soft); font-size:13px; }
+button { font:inherit; border:1px solid var(--edge); background:var(--card); color:var(--ink); border-radius:6px; padding:6px 10px; cursor:pointer; }
+button:hover:not(:disabled) { background:var(--hover); } button:focus-visible, summary:focus-visible { outline:3px solid var(--focus); outline-offset:2px; } button:disabled { opacity:.5; cursor:default; }
+.go { background:var(--green); border-color:var(--green); color:var(--on-green); font-weight:600; } .go:hover:not(:disabled) { background:var(--green-hover); }
+#examples { display:flex; flex-wrap:wrap; gap:6px; }
+#note { margin-top:14px; padding:10px 12px; border-radius:6px; background:var(--card); border-left:4px solid var(--pick); }
+#note.bad { background:var(--bad); border-color:var(--bad-line); } [hidden] { display:none !important; }
+.nums { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.nums div { background:var(--wash); border-radius:8px; padding:10px 12px; } .nums b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+#chosen { display:flex; gap:12px; align-items:center; } #chosen img { width:112px; height:112px; border:4px solid var(--pick); border-radius:6px; }
+#chips { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.chip { padding:0; overflow:hidden; text-align:left; } .chip img { width:100%; aspect-ratio:1; display:block; } .chip span { display:block; padding:4px 6px 5px; font-size:12px; line-height:1.3; }
+table { border-collapse:collapse; width:100%; } td { padding:4px 0; border-bottom:1px solid var(--line); } td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+pre { white-space:pre-wrap; word-break:break-word; background:var(--wash); padding:10px; border-radius:6px; font:12px/1.45 Consolas,monospace; margin:6px 0 12px; } summary { cursor:pointer; margin-top:10px; }
+@media (max-width:860px) { body { height:auto; grid-template-columns:1fr; } #map { height:60vh; } aside { border-left:0; } }
+</style>
+<link rel="stylesheet" href="/how.css"><link rel="stylesheet" href="/cases.css"><link rel="stylesheet" href="/speed.css">
+</head>
+<body>
+<div id="map" role="application" aria-label="Satellite picture. Click a spot to search.">
+  <div id="world"><img src="/scene.jpg" alt="Satellite picture of the New York area, 20 November 2026" draggable="false"><canvas id="heat" hidden></canvas><img id="dots" alt="" hidden draggable="false"><svg id="boxes" viewBox="0 0 10980 10980"></svg><svg id="why" class="why" viewBox="0 0 10980 10980"></svg></div>
+  <div id="key" hidden></div>
+  <div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">&minus;</button></div>
+  <div id="shapes" hidden><canvas role="img" aria-label="Shapes made by both sides in one part of lower Manhattan"></canvas><p>The shapes from your test appear here, both results drawn on top of each other.</p><div id="skey" hidden></div></div>
+  <div id="credit">Contains modified Copernicus Sentinel data 2026. Buildings and land use: &copy; OpenStreetMap contributors, Overture Maps Foundation, Microsoft, Esri Community Maps contributors (ODbL, CC BY 4.0). <button id="dcredit">Data sources</button><span id="sscale" hidden></span></div>
+</div>
+<aside>
+  <div id="main">
+  <div id="lead"><h1>Use the parts you need. Bring your own database.</h1>
+  <p>This demo takes a few parts of NVIDIA's geospatial stack and puts them to work in a database we already had. That took integration work.</p>
+  <button id="popen">Pick your parts</button></div>
+  <h2 class="big">Find places with a similar character</h2>
+  <p>Click the picture. HeavyDB compares that square with every other one and counts the buildings in the closest matches.</p>
+  <div class="more"><button id="hopen" class="go">How it works, step by step</button><button id="sopen">Speed test, with and without cuGeo</button><button id="dopen">Data sources and credits</button></div>
+  <div class="pickers"><div id="cbox" hidden><h2>Questions for planners</h2><div id="caselist"></div></div><h2>Or start from one spot</h2><div id="examples"></div></div>
+  <div id="note" role="status">Pick an example or click anywhere on the picture. Drag to move, scroll to zoom.</div>
+  <div id="result" hidden>
+    <h2>Your spot</h2>
+    <div id="chosen"><img id="cimg" alt="The chosen square"><div id="ctext"></div></div>
+    <h2 id="mhead"></h2>
+    <div class="nums">
+      <div><b id="n1"></b>buildings in them<br><span class="soft" id="a1"></span></div>
+      <div><b id="n2"></b>touching or within 500&nbsp;m<br><span class="soft" id="a2"></span></div>
+    </div>
+    <h2>The 15 closest</h2>
+    <div id="chips"></div>
+    <p class="soft" style="margin-top:10px">Matches share a broad look, such as built-up waterfront. They are not always the same kind of place, and some obvious ones are missed.</p>
+    <h2>Time in HeavyDB</h2>
+    <table id="times"></table>
+    <details><summary>Show the queries</summary><div id="sql"></div></details>
+  </div>
+  <section id="cresult" hidden aria-label="Review list"></section>
+  <p class="soft" id="proto">Independent prototype. Not made or endorsed by NVIDIA. HeavyDB, cuGeo and GeoNeMo are NVIDIA open-source projects.</p>
+  </div>
+  <section id="how" class="view" hidden aria-label="How it works">
+    <div class="hhead"><div class="htop"><b>How it works</b><span class="hbtn"><button id="dhow">Data sources</button><button id="hclose">Back to results</button></span></div><nav id="hsteps" class="hsteps" aria-label="Steps"></nav></div>
+    <div id="hbody" aria-live="polite"></div>
+    <div class="hfoot"><button id="hback">Back</button><button id="hnext" class="go">Next</button><button id="hplay">Play through</button><span id="hcount"></span></div>
+  </section>
+  <section id="parts" class="view" hidden aria-label="Pick your parts">
+    <div class="hhead"><div class="htop"><b>Pick your parts</b><button id="pclose">Back to results</button></div></div>
+    <div class="vbody" id="pbody">
+      <h2 tabindex="-1">Use the parts you need. Bring your own database.</h2>
+      <p>For a developer choosing parts for their own product: what each part does, where it connects, and what we saw here.</p>
+      <p class="limits"><b>It needs integration work.</b> Our database is HeavyDB, itself an NVIDIA open-source project. It still needed code changes to use cuGeo, and it is the only database we have tried. Young project, in developer preview, changing quickly.</p>
+      <h3>Parts used here</h3>
+      <div class="parts">
+        <div class="part" style="--c:var(--cugeo)"><b><i></i>cuGeo geometry</b><dl><dt>Does</dt><dd>Buffers, spatial joins and clipping on the graphics card.</dd><dt>Plugs in</dt><dd>C and C++ (its CUDA SDK), or Python. Here: C++ inside HeavyDB, called from SQL.</dd><dt>Here</dt><dd>Drew 10 m around 9.6 million buildings in 15.2 s. HeavyDB alone, on the processor, took 1 min 51 s. Other jobs and sizes: 2.2 to 7.3 times faster. One run each.</dd></dl></div>
+        <div class="part" style="--c:var(--cugeo)"><b><i></i>cuGeo raster</b><dl><dt>Does</dt><dd>Reads and resamples satellite pictures on the graphics card.</dd><dt>Plugs in</dt><dd>Python or C and C++; reads JPEG 2000 and GeoTIFF files. Here: Python, beforehand.</dd><dt>Here</dt><dd>Unpacked all ten layers of one picture. Not timed on its own.</dd></dl></div>
+        <div class="part" style="--c:var(--cugeo)"><b><i></i>cuGeo proj</b><dl><dt>Does</dt><dd>Converts between map coordinates.</dd><dt>Plugs in</dt><dd>Python or C and C++. Here: Python, beforehand.</dd><dt>Here</dt><dd>Placed 28,524 squares on the globe. Not timed on its own.</dd></dl></div>
+        <div class="part" style="--c:var(--ours)"><b><i></i>GeoNeMo's Sentinel pipeline</b><dl><dt>Does</dt><dd>Fetches a picture, cuts it into squares and runs the model.</dd><dt>Plugs in</dt><dd>Command line and Python; picture files in, files of numbers out.</dd><dt>Here</dt><dd>28,524 squares in 234.8 s, unpacking and loading the model included. Once per picture.</dd></dl></div>
+        <div class="part" style="--c:var(--clay)"><b><i></i>Clay model</b><dl><dt>Does</dt><dd>Turns a square into 1,024 numbers, so that look-alikes can be found. An open model by the Clay project.</dd><dt>Plugs in</dt><dd>Python (PyTorch).</dd><dt>Here</dt><dd>Inside those 234.8 s. Does not run on a click.</dd></dl></div>
+        <div class="part" style="--c:var(--ours)"><b><i></i>GeoNeMo client library</b><dl><dt>Does</dt><dd>Writes an AI agent's finding in GeoNeMo's format.</dd><dt>Plugs in</dt><dd>Python; a file out.</dd><dt>Here</dt><dd>Only used when an agent saves a finding.</dd></dl></div>
+      </div>
+      <h3>Our database</h3>
+      <div class="parts">
+        <div class="part" style="--c:var(--heavydb)"><b><i></i>HeavyDB</b><span>Stores the squares, their numbers and the buildings, ranks the squares with SQL, and calls cuGeo for the shapes. That path builds on public pull request 1115 by mflaxman10, with local changes. The queries, this page and the agent tools are ours.</span></div>
+      </div>
+      <p class="soft" id="agents">For AI agents, NVIDIA says developers will be able to bring their own, and that GeoNeMo's skills and standard APIs plug into agent frameworks they already use. We have not tested that here.</p>
+      <p class="soft" id="velox">cuGeo also includes a connector for Velox, the query engine library used by Presto and Spark (through Gluten). Not used in this demo.</p>
+      <h3>Where you could put in your own</h3>
+      <div class="parts">
+        <div class="part" style="--c:var(--heavydb)"><b><i></i>Database</b><span>Done here once, with HeavyDB, through cuGeo's C and C++ interface.</span></div>
+        <div class="part" style="--c:var(--clay)"><b><i></i>Image model</b><span>Design option, not tested. The database only sees a list of numbers per square.</span></div>
+        <div class="part" style="--c:var(--ours)"><b><i></i>Imagery</b><span>Design option, not tested. The pipeline used here reads Sentinel-2.</span></div>
+        <div class="part" style="--c:var(--overture)"><b><i></i>Reference map or parcels</b><span>Design option, not tested. Overture's buildings are an ordinary table here.</span></div>
+      </div>
+      <h3>Parts left out</h3>
+      <ul>
+        <li><b>From GeoNeMo:</b> its server, catalog, knowledge base and Agent Console, its own MCP server, the Docker images, NeMo Platform, and the maritime (vessel detector) and Nemotron packs.</li>
+        <li><b>From cuGeo:</b> the cuDF backend. <b>Beside them:</b> cuRF.</li>
+      </ul>
+      <h3>Learn more from NVIDIA</h3>
+      <p>GeoNeMo is a new open toolkit from NVIDIA. In NVIDIA's December 2026 posts, Esri is co-engineering accelerated geospatial and GeoAI systems with NVIDIA, and Planet and Wherobots are exploring GeoNeMo. None of them is involved in this demo.</p>
+      <ul id="more"><li><a href="https://developer.nvidia.com/blog/nvidia-space-computing-platform-expands-computing-in-orbit-and-accelerates-geospatial-agents/" target="_blank" rel="noopener noreferrer">NVIDIA technical blog: Space Computing Platform and geospatial agents</a></li><li><a href="https://blogs.nvidia.com/blog/geonemo-open-toolkit/" target="_blank" rel="noopener noreferrer">blogs.nvidia.com/blog/geonemo-open-toolkit</a></li><li><a href="https://www.nvidia.com/en-us/edge-computing/space-computing/" target="_blank" rel="noopener noreferrer">nvidia.com/en-us/edge-computing/space-computing</a></li><li><a href="https://github.com/NVIDIA/geonemo" target="_blank" rel="noopener noreferrer">github.com/NVIDIA/geonemo</a></li><li><a href="https://github.com/NVIDIA/cugeo" target="_blank" rel="noopener noreferrer">github.com/NVIDIA/cugeo</a></li></ul>
+      <p class="soft" id="proto2">Independent prototype. Not made or endorsed by NVIDIA. HeavyDB, cuGeo and GeoNeMo are NVIDIA open-source projects.</p>
+    </div>
+    <div class="hfoot">"How it works" shows each step. Parts checked against this build on 26 December 2026.</div>
+  </section>
+  <section id="sources" class="view" hidden aria-label="Data sources">
+    <div class="hhead"><div class="htop"><b>Data sources</b><button id="dclose">Back to results</button></div></div>
+    <div class="vbody" id="dbody"></div>
+    <div class="hfoot">The same list is in DATA-SOURCES.md, beside the demo.</div>
+  </section>
+  <section id="speed" class="view" hidden aria-label="Speed test">
+    <div class="hhead"><div class="htop"><b>Speed test</b><button id="sclose">Back to results</button></div></div>
+    <div class="vbody">
+      <h2 id="stitle" tabindex="-1">The same work, with and without cuGeo</h2>
+      <p>HeavyDB does one job on real New York area buildings twice: once with cuGeo on the graphics card, and once alone on the processor.</p>
+      <fieldset class="opts" id="stask"><legend>The job</legend></fieldset>
+      <fieldset class="opts" id="ssize"><legend>How many buildings</legend></fieldset>
+      <div id="sgo"><button id="srun" class="go">Run both</button><button id="sstop" hidden>Cancel</button><span id="swait" role="status"></span></div>
+      <div class="race" id="s-cugeo" style="--c:var(--cugeo)"><div class="top"><span><i></i>HeavyDB with cuGeo</span><span class="t">–</span></div><div class="rail"><i></i></div></div>
+      <div class="race" id="s-plain" style="--c:var(--heavydb)"><div class="top"><span><i></i>HeavyDB alone</span><span class="t">–</span></div><div class="rail"><i></i></div></div>
+      <div id="sresult" aria-live="polite"></div>
+      <p class="soft"><b>Why cuGeo matters more here than in a map click:</b> this job is almost all geometry, which is what cuGeo speeds up. A click is mostly HeavyDB comparing squares, finding buildings and passing them on.</p>
+      <details><summary>How the test is done</summary>
+        <p>The two run one after the other, never together, and cuGeo goes first. Both use the same buildings, the same distance and the same output: the number of shapes and their total area.</p>
+        <p>Before the clock starts, HeavyDB reads the tables into memory and runs both queries once on 100,000 buildings. Each side is then timed once, from sending the query to getting the answer.</p>
+        <p>HeavyDB alone may use every processor thread of this computer (<span id="sthreads"></span>). For that it reads a copy of the same buildings stored in more pieces than there are threads, because it works on one piece per thread. In an earlier test with 1 million buildings on the laptop this was built on, limiting it to 8 threads made the 10 m job about 30% faster and the cutting job about 25% slower.</p>
+        <p>With cuGeo, HeavyDB's own part also runs on the processor; only the geometry runs on the graphics card<span id="scap"></span>.</p>
+        <p>This is a prototype on one computer, not an official benchmark. The cuGeo functions come from public pull request 1115 plus our own changes, and are not in a released HeavyDB. The test only reads; it changes no table.</p>
+        <div id="searly"></div><pre id="ssql"></pre>
+      </details>
+    </div>
+    <div class="hfoot">While a test runs, map clicks and the agent tools are turned away with a message.</div>
+  </section>
+</aside>
+<script>
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $ = id => document.getElementById(id), map = $('map'), world = $('world'), NS = 'http://www.w3.org/2000/svg';
+let S = 10980, V = 2745, z = 1, x = 0, y = 0, turn = 0, last = null;
+const fmt = n => n.toLocaleString('en-US'), km2 = m => (m / 1e6).toFixed(2) + ' km² of footprint';
+function place() {
+  const w = map.clientWidth, h = map.clientHeight, low = Math.max(w, h) / V;
+  z = Math.min(Math.max(z, low), 6);
+  x = Math.min(0, Math.max(x, w - V * z)); y = Math.min(0, Math.max(y, h - V * z));
+  world.style.transform = `translate(${x}px,${y}px) scale(${z})`; world.style.setProperty('--z', z);
+}
+function zoomAt(f, cx, cy) { const o = z; z *= f; const low = Math.max(map.clientWidth, map.clientHeight) / V; z = Math.min(Math.max(z, low), 6); x = cx - (cx - x) * z / o; y = cy - (cy - y) * z / o; place(); }
+map.addEventListener('wheel', e => { e.preventDefault(); const r = map.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+$('in').onclick = () => zoomAt(1.5, map.clientWidth / 2, map.clientHeight / 2);
+$('out').onclick = () => zoomAt(1 / 1.5, map.clientWidth / 2, map.clientHeight / 2);
+let drag = null;
+map.addEventListener('pointerdown', e => { if (e.target.closest('#zoom, #credit button')) return; drag = { px: e.clientX, py: e.clientY, x, y, far: false }; map.setPointerCapture(e.pointerId); });
+map.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.px, dy = e.clientY - drag.py; if (Math.hypot(dx, dy) > 5) drag.far = true; if (drag.far) { x = drag.x + dx; y = drag.y + dy; place(); } });
+map.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.far) return; const r = map.getBoundingClientRect(), k = S / V;
+  const sx = Math.floor((e.clientX - r.left - x) / z * k), sy = Math.floor((e.clientY - r.top - y) / z * k);
+  if (sx >= 0 && sy >= 0 && sx < S && sy < S) go(`x=${sx}&y=${sy}`); });
+map.addEventListener('pointercancel', () => drag = null);
+addEventListener('resize', place);
+function box(m, size, cls) { const r = document.createElementNS(NS, 'rect'); r.setAttribute('x', m.col); r.setAttribute('y', m.row); r.setAttribute('width', size); r.setAttribute('height', size); r.setAttribute('class', cls); $('boxes').append(r); return r; }
+function centre(m, size, zoom) { if (!m) return; if (zoom) z = Math.max(z, zoom); const k = V / S; x = map.clientWidth / 2 - (m.col + size / 2) * k * z; y = map.clientHeight / 2 - (m.row + size / 2) * k * z; place(); }
+function say(text, bad) { $('note').textContent = text; $('note').className = bad ? 'bad' : ''; $('note').hidden = !text; }
+async function go(query, move) {
+  const mine = ++turn; say('Searching…'); last = null; views.close(); how.busy(); cases.clear();
+  let d; try { const r = await fetch('/search?' + query); d = await r.json(); } catch { d = { error: 'The demo server is not answering.' }; }
+  if (mine !== turn) return;
+  if (d.empty || d.error) { $('result').hidden = true; $('boxes').replaceChildren(); how.done(d.empty || d.error); return say(d.empty || d.error, !!d.error); }
+  say(''); $('result').hidden = false; $('boxes').replaceChildren();
+  const rects = d.matches.map((m, i) => box(m, d.size, i < 15 ? 'hit top' : 'hit'));
+  box(d.chosen, d.size, 'pick'); if (move) centre(d.chosen, d.size);
+  $('cimg').src = '/chip?tile=' + d.chosen.tile;
+  $('ctext').innerHTML = `${d.chosen.lat}, ${d.chosen.lon}<br><span class="soft">A square ${(d.size / 100).toFixed(2)} km wide, outlined in yellow. Matches are outlined in blue.</span>`;
+  $('mhead').textContent = `The ${d.matches.length} closest matches`;
+  $('n1').textContent = fmt(d.inside.buildings); $('a1').textContent = km2(d.inside.footprint_m2);
+  $('n2').textContent = fmt(d.nearby.buildings); $('a2').textContent = km2(d.nearby.footprint_m2);
+  $('chips').replaceChildren(...d.matches.slice(0, 15).map((m, i) => { const b = document.createElement('button'); b.className = 'chip'; b.title = `${m.lat}, ${m.lon}`;
+    b.innerHTML = `<img alt="Match ${i + 1}" src="/chip?tile=${m.tile}"><span><b>${i + 1}</b> &middot; score ${m.similarity.toFixed(2)}<br>${fmt(m.buildings)} buildings</span>`;
+    b.onmouseenter = b.onfocus = () => rects[i].classList.add('on'); b.onmouseleave = b.onblur = () => rects[i].classList.remove('on'); b.onclick = () => centre(m, d.size, 1); return b; }));
+  const total = d.steps.reduce((s, t) => s + t.ms, 0);
+  $('times').innerHTML = d.steps.map(s => `<tr><td>${s.name}</td><td>${Math.round(s.ms)} ms</td></tr>`).join('') + `<tr><td><b>Total</b></td><td><b>${Math.round(total)} ms</b></td></tr>`;
+  $('sql').replaceChildren(...d.steps.flatMap(s => { const h = document.createElement('div'); h.textContent = s.name; const p = document.createElement('pre'); p.textContent = s.sql; return [h, p]; }));
+  last = d; how.done();
+}
+addEventListener('load', () => fetch('/start').then(r => r.json()).then(d => { S = d.scene; for (const e of d.examples) { const b = document.createElement('button'); b.textContent = e.name; b.onclick = () => go('tile=' + e.tile, true); $('examples').append(b); } cases.start(d.cases); }).catch(() => say('The demo server is not answering.', true)));
+z = 0; place(); x = (map.clientWidth - V * z); y = (map.clientHeight - V * z); place();
+</script>
+<script src="/how.js"></script>
+<script src="/cases.js"></script>
+<script src="/speed.js"></script>
+<script src="/sources.js"></script>
+</body>
+</html>

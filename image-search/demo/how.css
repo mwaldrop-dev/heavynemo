@@ -1,0 +1,58 @@
+/* "How it works" view, and what it shares with the speed test. Component colours always come with the component's name. */
+.more { display:grid; gap:8px; margin:0 0 14px; } .more button { padding:9px 12px; font-weight:600; }
+#proto { margin:20px 0 0; }
+body.wide { grid-template-columns:minmax(0,1fr) clamp(520px,46vw,780px); }
+body.wide #main, body.wide #boxes, body.racing #zoom, body.racing #key { display:none; }
+body.wide aside { padding:0; overflow:hidden; display:flex; flex-direction:column; min-height:0; }
+.view { flex:1; min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+.hhead { padding:10px 20px 8px; border-bottom:1px solid var(--line); }
+.htop { display:flex; justify-content:space-between; align-items:center; gap:10px; } .htop b { font-size:16px; }
+.hsteps { display:grid; grid-template-columns:repeat(4,auto); justify-content:space-between; gap:4px 12px; margin-top:7px; }
+.hsteps div { font-size:12px; color:var(--soft); white-space:nowrap; } .hsteps span { display:flex; gap:3px; margin-top:2px; }
+.hsteps button { min-width:26px; height:26px; padding:0 4px; font-size:13px; border-radius:5px; }
+.hsteps button[aria-current] { background:var(--green); border-color:var(--green); color:var(--on-green); font-weight:700; }
+#hbody, .vbody { overflow-y:auto; padding:14px 20px 18px; }
+:is(#hbody,.vbody) h2 { font-size:21px; line-height:1.25; margin:0 0 6px; } :is(#hbody,.vbody) h2:focus { outline:none; }
+:is(#hbody,.vbody) > p { font-size:16px; margin:0 0 10px; } :is(#hbody,.vbody) > p.soft { font-size:13px; }
+.who { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; }
+.tag { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:99px; padding:2px 10px 2px 8px; font-size:13px; font-weight:600; background:var(--card); }
+.tag i { width:11px; height:11px; border-radius:3px; background:var(--c); flex:none; }
+.tag.run { border:2px solid var(--green); padding-left:10px; } .tag.run.cpu { border-color:var(--ours); }
+.pic { margin:4px 0 12px; } .pic svg { display:block; width:100%; height:auto; } .pic svg text { font:13px system-ui,"Segoe UI",sans-serif; fill:var(--ink); } .pic svg .s { fill:var(--soft); font-size:12px; } .pic svg .b { font-weight:600; }
+.pic .cap { font-size:13px; color:var(--soft); margin:5px 0 0; }
+.facts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:0 0 10px; }
+.facts div { background:var(--wash); border-radius:8px; padding:7px 10px; font-size:14px; line-height:1.35; } .facts small { display:block; color:var(--soft); font-size:12px; } .facts b { font-variant-numeric:tabular-nums; }
+.pair { display:flex; gap:14px; align-items:center; } .pair img { width:150px; height:150px; border:4px solid var(--pick); border-radius:6px; flex:none; }
+.strip { width:100%; image-rendering:pixelated; display:block; border-radius:4px; }
+.funnel { display:grid; grid-template-columns:auto; gap:7px; } .funnel div { font-size:14px; } .funnel i { display:block; height:14px; min-width:3px; border-radius:0 4px 4px 0; margin-top:2px; background:var(--c); } .funnel b { font-variant-numeric:tabular-nums; }
+.ranks { display:flex; flex-wrap:wrap; gap:3px; } .ranks i { width:14px; height:14px; border-radius:3px; background:var(--hit); } .ranks .dropped { background:none; border:2px dashed var(--drop); } .ranks .own { background:var(--pick); }
+.bar { display:flex; gap:2px; height:24px; } .bar i { min-width:2px; background:var(--c); } .bar i:last-child { border-radius:0 4px 4px 0; }
+.call { background:var(--wash); border-left:4px solid var(--c); border-radius:0 6px 6px 0; padding:8px 12px; margin:0 0 8px; font-size:14px; } .call small { display:block; color:var(--soft); font-size:12px; } .call code { font:13px Consolas,monospace; word-break:break-word; }
+#hbody td i { display:inline-block; width:11px; height:11px; border-radius:3px; background:var(--c); margin-right:7px; }
+:is(#hbody,.vbody) details { border-top:1px solid var(--line); padding-top:2px; font-size:14px; } :is(#hbody,.vbody) details p { margin:8px 0; } :is(#hbody,.vbody) summary { font-weight:600; padding:4px 0; margin-top:4px; }
+.hfoot { display:flex; gap:8px; align-items:center; padding:9px 20px; border-top:1px solid var(--line); background:var(--paper); } .hfoot button { min-width:84px; }
+#hcount { margin-left:auto; font-size:13px; color:var(--soft); }
+#world .why, #world #dots { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; } #world #dots { image-rendering:pixelated; } #heat { position:absolute; image-rendering:pixelated; pointer-events:none; }
+/* The map is scaled as a whole, so widths are divided by the zoom to look the same at any zoom. */
+#why .pick { stroke-width:calc(4px / var(--z)); } #why .bright { stroke:var(--mark); } #why .hit { stroke-width:calc(2px / var(--z)); }
+#why .dropped { stroke:var(--drop); stroke-width:calc(2px / var(--z)); stroke-dasharray:calc(6px / var(--z)) calc(4px / var(--z)); } #why .near { stroke:var(--mark); stroke-width:calc(2px / var(--z)); stroke-dasharray:calc(6px / var(--z)) calc(4px / var(--z)); }
+#why .zone { fill:var(--zone-fill); stroke:var(--zone); stroke-width:calc(1.5px / var(--z)); vector-effect:non-scaling-stroke; } #why .soft-hit { stroke:var(--hit); stroke-width:calc(1.5px / var(--z)); }
+#key { position:absolute; left:10px; top:10px; max-width:calc(100% - 76px); background:var(--glass); color:var(--ink); font-size:13px; padding:7px 11px; border-radius:6px; pointer-events:none; }
+#key span { display:flex; gap:8px; align-items:center; } #key i { width:15px; height:15px; border:2px solid; flex:none; } #key .ramp { width:90px; height:12px; border:0; }
+@media (max-width:860px) { body.wide { grid-template-columns:1fr; } body.wide aside { overflow:visible; } .facts { grid-template-columns:1fr; } .hsteps { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .hsteps span { flex-wrap:wrap; } }
+@media (min-width:1700px) { body.wide { font-size:17px; } :is(#hbody,.vbody) > p:not(.soft) { font-size:18px; } }
+.try { margin:0 0 12px; font-weight:600; }
+#sscale { display:block; }
+/* Data sources view */
+.hbtn { display:flex; gap:8px; } #credit button { font-size:12px; padding:0 7px; margin:0 4px; }
+.src { border-top:1px solid var(--line); padding:12px 0 6px; } .src h3 { font-size:17px; margin:0 0 6px; }
+.src dl { display:grid; grid-template-columns:minmax(110px,150px) minmax(0,1fr); gap:5px 14px; margin:0; font-size:14px; } .src dt { color:var(--soft); } .src dd { margin:0; overflow-wrap:anywhere; }
+.src a { color:var(--ink); } #sources .hfoot { font-size:13px; color:var(--soft); }
+/* The lead message and the "Pick your parts" view */
+#lead { border-left:4px solid var(--green); padding:0 0 0 14px; margin:0 0 16px; } #lead p { margin:0 0 8px; } #lead button { font-weight:600; } #main h2.big { font-size:18px; margin:0 0 4px; }
+.vbody h3 { font-size:16px; margin:16px 0 6px; } .limits { background:var(--card); border-left:4px solid var(--pick); border-radius:6px; padding:9px 12px; } #pbody > p.limits { font-size:14px; }
+.parts { display:grid; gap:6px; } .part { display:grid; grid-template-columns:minmax(120px,190px) minmax(0,1fr); gap:12px; background:var(--card); border-radius:8px; padding:8px 12px; font-size:14px; }
+.part b { display:flex; gap:9px; align-items:baseline; } .part i { width:11px; height:11px; border-radius:3px; background:var(--c); flex:none; } #pbody ul { margin:0; padding-left:20px; font-size:14px; } #pbody li { margin:0 0 5px; }
+.part dl { display:grid; grid-template-columns:58px minmax(0,1fr); gap:2px 10px; margin:0; } .part dt { color:var(--soft); } .part dd { margin:0; } #agents, #velox { margin:9px 0 0; }
+@media (max-width:420px) { .part { grid-template-columns:1fr; gap:4px; } }
+#pbody h3 + p { font-size:14px; margin:0 0 8px; } #more a { color:var(--ink); } #proto2 { margin:10px 0 0; }

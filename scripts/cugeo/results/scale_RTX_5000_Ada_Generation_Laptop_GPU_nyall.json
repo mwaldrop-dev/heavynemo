@@ -1,0 +1,277 @@
+{
+ "n": 9635476,
+ "tables": "nyall",
+ "gpu": "NVIDIA RTX 5000 Ada Generation Laptop GPU",
+ "gpu_memory_mb": "16376",
+ "queries": {
+  "buffer": {
+   "what": "Buffer every parcel by 10 m, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 121.94608776300083,
+    "answer": 10013350231.255981,
+    "modes": {
+     "cpu_split": {
+      "first": 117.57067844000085,
+      "runs": [
+       121.94608776300083
+      ],
+      "median": 121.94608776300083,
+      "answer": 10013350231.255981,
+      "sql": "SELECT SUM(ST_Area(ST_Buffer(g, 10.0))) FROM parcels_nyall_f"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Buffer(ST_GeomFromWKB(p.g), 10.0))) FROM parcels p",
+   "batches": 39,
+   "compute": 8.826575282000704,
+   "compute_first": 9.116375251998761,
+   "compute_runs": [
+    8.776006134001364,
+    8.858417620998807,
+    8.826575282000704
+   ],
+   "answer": 10013350154.772894,
+   "end_to_end": 74.4661312699991,
+   "gpu_used_mb": "10133",
+   "difference": 7.638111698214267e-09,
+   "compute_gain": 13.815787422294498,
+   "end_to_end_gain": 1.6376047161742435
+  },
+  "hull": {
+   "what": "Convex hull of every parcel, total area",
+   "heavydb": {
+    "best_mode": "gpu_one_fragment",
+    "best": 51.50643639200098,
+    "answer": 2125111208.7210693,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 53.82653353100068,
+      "runs": [
+       51.50643639200098
+      ],
+      "median": 51.50643639200098,
+      "answer": 2125111208.7210693,
+      "sql": "SELECT SUM(ST_Area(ST_ConvexHull(g))) FROM parcels_nyall"
+     },
+     "cpu_split": {
+      "first": 89.423177097,
+      "runs": [
+       90.19447966499865
+      ],
+      "median": 90.19447966499865,
+      "answer": 2125111208.7210693,
+      "sql": "SELECT SUM(ST_Area(ST_ConvexHull(g))) FROM parcels_nyall_f"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_ConvexHull(ST_GeomFromWKB(p.g)))) FROM parcels p",
+   "batches": 3,
+   "compute": 0.4375007379985618,
+   "compute_first": 0.4296221670010709,
+   "compute_runs": [
+    0.43633298900022055,
+    0.4375007379985618,
+    0.43798241799959214
+   ],
+   "answer": 2125111208.0986679,
+   "end_to_end": 66.07705672599695,
+   "gpu_used_mb": "11159",
+   "difference": 2.9287948477809056e-10,
+   "compute_gain": 117.72879887615251,
+   "end_to_end_gain": 0.779490475878545
+  },
+  "intersection": {
+   "what": "Clip parcels to zones, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 20.602645217999452,
+    "answer": 166013334.63049316,
+    "modes": {
+     "cpu_split": {
+      "first": 22.24405243399997,
+      "runs": [
+       20.602645217999452
+      ],
+      "median": 20.602645217999452,
+      "answer": 166013334.63049316,
+      "sql": "SELECT SUM(ST_Area(ST_Intersection(p.g, z.g))) FROM parcels_nyall_f p, zones_nyall_f z WHERE ST_Intersects(p.g, z.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Intersection(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "cugeo_error": "QueryError: local-file query failed during Execution (layer: native): cugeo_geometry_cudf_execute failed with cugeo-geometry-cudf status 4: retained input/index and build scratch exceed capacity (resource limit: 0 live results of this session retain 0 device bytes)"
+  },
+  "union": {
+   "what": "Union each intersecting parcel and zone, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 29.61435955700108,
+    "answer": 38681239317934.516,
+    "modes": {
+     "cpu_split": {
+      "first": 30.663315825999234,
+      "runs": [
+       29.61435955700108
+      ],
+      "median": 29.61435955700108,
+      "answer": 38681239317934.516,
+      "sql": "SELECT SUM(ST_Area(ST_Union(p.g, z.g))) FROM parcels_nyall_f p, zones_nyall_f z WHERE ST_Intersects(p.g, z.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Union(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "cugeo_error": "QueryError: local-file query failed during Execution (layer: native): cugeo_geometry_cudf_execute failed with cugeo-geometry-cudf status 4: retained input/index and build scratch exceed capacity (resource limit: 0 live results of this session retain 0 device bytes)"
+  },
+  "difference": {
+   "what": "Subtract zones from parcels, total area",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 20.04544555099892,
+    "answer": 940500.2341308596,
+    "modes": {
+     "cpu_split": {
+      "first": 19.987642939999205,
+      "runs": [
+       20.04544555099892
+      ],
+      "median": 20.04544555099892,
+      "answer": 940500.2341308596,
+      "sql": "SELECT SUM(ST_Area(ST_Difference(p.g, z.g))) FROM parcels_nyall_f p, zones_nyall_f z WHERE ST_Intersects(p.g, z.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT SUM(ST_Area(ST_Difference(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)))) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "cugeo_error": "QueryError: local-file query failed during Execution (layer: native): cugeo_geometry_cudf_execute failed with cugeo-geometry-cudf status 4: retained input/index and build scratch exceed capacity (resource limit: 0 live results of this session retain 0 device bytes)"
+  },
+  "dissolve": {
+   "what": "Merge the parcels touching each zone into one shape (HeavyDB has no aggregate union)",
+   "heavydb": null,
+   "cugeo_sql": "SELECT SUM(ST_Area(u)) FROM (SELECT z.id, ST_Union(ST_GeomFromWKB(p.g)) AS u FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g)) GROUP BY z.id) d",
+   "batches": 1,
+   "compute": 1.7589032659998338,
+   "compute_first": 2.3049136589997943,
+   "compute_runs": [
+    1.7729397059993062,
+    1.7589032659998338,
+    1.7501346310000372
+   ],
+   "answer": 166657001.25417078,
+   "end_to_end": 67.46974899799898,
+   "gpu_used_mb": "12043"
+  },
+  "intersects": {
+   "what": "Control: count parcel and zone pairs that intersect",
+   "heavydb": {
+    "best_mode": "cpu_split",
+    "best": 10.40089030099989,
+    "answer": 1099851,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 27.433234641001036,
+      "runs": [
+       26.062384699000177
+      ],
+      "median": 26.062384699000177,
+      "answer": 1099851,
+      "sql": "SELECT COUNT(*) FROM parcels_nyall p, zones_nyall z WHERE ST_Intersects(p.g, z.g)"
+     },
+     "cpu_split": {
+      "first": 10.494514089999939,
+      "runs": [
+       10.146896689999267,
+       10.654883912000514
+      ],
+      "median": 10.40089030099989,
+      "answer": 1099851,
+      "sql": "SELECT COUNT(*) FROM parcels_nyall_f p, zones_nyall_f z WHERE ST_Intersects(p.g, z.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT COUNT(*) FROM parcels p JOIN zones z ON ST_Intersects(ST_GeomFromWKB(p.g), ST_GeomFromWKB(z.g))",
+   "cugeo_error": "QueryError: local-file query failed during InputLoad (layer: native): cugeo_geometry_cudf_context_decode_wkb_device failed with cugeo-geometry-cudf status 4: owned device allocation exceeds budget (resource limit: 0 live results of this session retain 0 device bytes)"
+  },
+  "contains": {
+   "what": "Find every area each building is in",
+   "heavydb": {
+    "best_mode": "gpu_one_fragment",
+    "best": 16.883087276499282,
+    "answer": 25730414,
+    "modes": {
+     "gpu_one_fragment": {
+      "first": 18.180429975000152,
+      "runs": [
+       16.870336984999085,
+       16.89583756799948
+      ],
+      "median": 16.883087276499282,
+      "answer": 25730414,
+      "sql": "SELECT COUNT(*) FROM pts_nyall q, areas_nyall p WHERE ST_Contains(p.g, q.g)"
+     },
+     "cpu_split": {
+      "first": 160.67923395300022,
+      "runs": [
+       158.321807585
+      ],
+      "median": 158.321807585,
+      "answer": 25730414,
+      "sql": "SELECT COUNT(*) FROM pts_nyall q, areas_nyall_f p WHERE ST_Contains(p.g, q.g)"
+     }
+    }
+   },
+   "cugeo_sql": "SELECT COUNT(*) FROM pts q JOIN areas p ON ST_Contains(ST_GeomFromWKB(p.g), ST_GeomFromWKB(q.g))",
+   "batches": 1,
+   "compute": 0.04468550000092364,
+   "compute_first": 0.08441133100131992,
+   "compute_runs": [
+    0.04468550000092364,
+    0.04464250600176456,
+    0.047278500998800155
+   ],
+   "answer": 25746706,
+   "end_to_end": 12.050924230004966,
+   "gpu_used_mb": "12045",
+   "difference": 0.0006331806398451264,
+   "compute_gain": 377.8202610723906,
+   "end_to_end_gain": 1.4009786265573694
+  }
+ },
+ "layers": {
+  "areas": {
+   "rows": 2714,
+   "steps": {
+    "export": 0.15813620300104958,
+    "convert": 0.0534840840009565,
+    "upload": 0.0019284220015833853
+   },
+   "seconds": 0.21354870900358947
+  },
+  "parcels": {
+   "rows": 9635476,
+   "steps": {
+    "export": 57.83337779800058,
+    "convert": 7.353169761996469,
+    "upload": 0.4530084280013398
+   },
+   "seconds": 65.63955598799839
+  },
+  "pts": {
+   "rows": 9635476,
+   "steps": {
+    "export": 10.484653274001175,
+    "convert": 1.054753301999881,
+    "upload": 0.25328344499939703
+   },
+   "seconds": 11.792690021000453
+  },
+  "zones": {
+   "rows": 578,
+   "steps": {
+    "export": 0.06725921100041887,
+    "convert": 0.003337981999720796,
+    "upload": 0.0006925510006112745
+   },
+   "seconds": 0.07128974400075094
+  }
+ }
+}

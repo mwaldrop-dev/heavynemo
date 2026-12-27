@@ -1,0 +1,7 @@
+numpy==2.4.6
+pillow==13.0.0
+pyarrow==25.0.1
+pyproj==3.8.0
+shapely==2.1.2
+six==1.17.0
+thrift==0.22.0

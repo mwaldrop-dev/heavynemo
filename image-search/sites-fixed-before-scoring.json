@@ -1,0 +1,29 @@
+{
+ "airport": {
+  "Newark": [40.690, -74.172], "LaGuardia": [40.777, -73.873], "Teterboro": [40.850, -74.061], "JFK west": [40.6521, -73.8117],
+  "Stewart": [41.504, -74.105], "Morristown": [40.799, -74.415], "Essex County": [40.875, -74.281], "Linden": [40.617, -74.244]
+ },
+ "container terminal": {
+  "Port Newark": [40.685, -74.150], "Elizabeth": [40.6667, -74.1446], "Bayonne": [40.666, -74.069],
+  "Howland Hook": [40.6413, -74.188], "Red Hook": [40.684, -74.008]
+ },
+ "rail yard": {
+  "Oak Island": [40.707, -74.135], "Sunnyside": [40.746, -73.930], 
+  "Croton-Harmon": [41.190, -73.883], "Coney Island": [40.587, -73.978], "Corona": [40.752, -73.846], "Kearny Meadows": [40.747, -74.110]
+ },
+ "golf course": {
+  "Baltusrol": [40.705, -74.328], "Winged Foot": [40.957, -73.752], "Dyker Beach": [40.613, -74.018], "Canoe Brook": [40.738, -74.352],
+  "Pelham Bay": [40.878, -73.810], "Bedminster": [40.655, -74.695], "Van Cortlandt": [40.898, -73.886]
+ },
+ "city park": {
+  "Central Park": [40.782, -73.966], "Prospect Park": [40.661, -73.969],
+  "Bronx Park": [40.857, -73.877], "Forest Park": [40.702, -73.850], "Flushing Meadows": [40.740, -73.842]
+ },
+ "stadium": {
+  "MetLife": [40.8135, -74.0745], "Yankee Stadium": [40.8296, -73.9262], "Citi Field": [40.757, -73.8458],
+  "Red Bull Arena": [40.7369, -74.1503], "West Point": [41.387, -73.964]
+ },
+ "tank farm": {
+  "Bayway": [40.637, -74.215], "Carteret": [40.590, -74.210], "Bayonne tanks": [40.655, -74.100], "Kearny Point": [40.7126, -74.1289]
+ }
+}

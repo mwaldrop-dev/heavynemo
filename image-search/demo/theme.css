@@ -1,0 +1,20 @@
+/* Every colour of the page. The scripts read them from here too, and the server takes --found and --read for the map's dots.
+   Dark only. Green is NVIDIA's #76b900: the main button, and cuGeo and other work on the GPU. */
+:root {
+  color-scheme:dark;
+  --bg:#070808; --paper:#121413; --card:#1c1f1e; --wash:#222625; --hover:#2d3231; --line:#343a38; --edge:#6b7571; --arrow:#9aa39f;
+  --ink:#f3f5f4; --soft:#b4bcb8; --glass:rgba(7,8,8,.84);
+  --green:#76b900; --green-hover:#8ad40f; --on-green:#000; --focus:#fff;
+  --bad:#3a1a18; --bad-line:#eb6263;
+  /* who does the work; always beside its name */
+  --heavydb:#338ced; --cugeo:#76b900; --clay:#e24d8b; --overture:#ffd0a8; --ours:#9aa39f;
+  /* on the map */
+  --pick:#ffd21f; --hit:#19c3e6; --hit-fill:rgba(25,195,230,.24); --drop:#ff8a3c; --mark:#fff;
+  --zone:#76b900; --zone-fill:rgba(118,185,0,.28); --found:#ff7a1a; --read:#cdd6de;
+  /* from low to high: the likeness map */
+  --ramp-0:#141e5a; --ramp-1:#5a3a78; --ramp-2:#a85a5e; --ramp-3:#e0983a; --ramp-4:#ffe646;
+  /* labels for the picture's ten layers, no meaning beyond that */
+  --band-0:#4a78d6; --band-1:#3f9d4b; --band-2:#d64545; --band-3:#a83253; --band-4:#8f2f62; --band-5:#7a2d6d; --band-6:#5f2a70; --band-7:#4d2768; --band-8:#3b2358; --band-9:#2b1d45;
+  /* fingerprint: below zero, near zero, above zero */
+  --low:#4aa3ff; --zero:#262a29; --high:#ff8a3c;
+}

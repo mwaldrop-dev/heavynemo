@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>HeavyDB with cuGeo</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:light;--ink:#0b1f4b;--mute:#53607f;--line:#d5dbe8;--fast:#e0115f;--slow:#7d8bab}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+header{background:#0b1f4b;color:#fff;padding:22px max(4vw,16px)}
+h1{margin:0;font-size:34px;line-height:1.1}header p{margin:6px 0 0;color:#cfd8ee}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;padding:24px max(4vw,16px)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{font:inherit;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:#0b1f4b;color:#fff;border-color:#0b1f4b}
+#go{background:var(--fast);border-color:var(--fast);color:#fff;font-weight:600;width:100%;margin:4px 0 20px}
+button:disabled{opacity:.55;cursor:default}button:focus-visible{outline:3px solid #5b8cff;outline-offset:2px}
+.row{margin-bottom:22px}.row b{display:flex;justify-content:space-between;font-weight:600}
+.time{font-size:30px;font-variant-numeric:tabular-nums;line-height:1.2}
+.bar{height:22px;background:#eef1f7;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;width:0}
+#plain i{background:var(--slow)}#cugeo i{background:var(--fast)}
+pre{overflow-x:auto;background:#f4f6fa;padding:10px;border-radius:6px;font-size:13px;margin:8px 0 0}
+#result{font-size:22px;font-weight:600;min-height:66px}small{color:var(--mute);font-size:14px;font-weight:400;display:block}
+canvas{width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:6px;display:block}
+</style></head><body>
+<header><h1>The same question, on the CPU and on the GPU</h1><p>Real New York metro building outlines from Overture Maps, inside one HeavyDB server.</p></header>
+<main><section>
+<div class="pick" id="op"><button data-v="buffer" aria-pressed="true">Buffer every building by 10 m</button><button data-v="clip" aria-pressed="false">Clip buildings to neighborhoods</button></div>
+<div class="pick" id="n"><button data-v="100000" aria-pressed="false">100,000</button><button data-v="1000000" aria-pressed="true">1 million</button><button data-v="9634452" aria-pressed="false">9.6 million</button></div>
+<button id="go" disabled>Run both</button>
+<div class="row" id="cugeo"><b><span>HeavyDB with cuGeo</span><span class="time">–</span></b><div class="bar"><i></i></div><pre></pre></div>
+<div class="row" id="plain"><b><span>Plain HeavyDB</span><span class="time">–</span></b><div class="bar"><i></i></div><pre></pre></div>
+<div id="result" aria-live="polite"></div><small>The first run at 9.6 million also loads its data, so run it twice. Plain HeavyDB needs about two minutes to buffer that many.</small>
+</section><section><canvas id="map"></canvas><small id="note">Warming up both sides, about 30 seconds…</small></section></main>
+<script>{
+const $=s=>document.querySelector(s),pick={op:'buffer',n:1000000};let sql={},shapes,busy=false;
+const show=()=>{for(const e of['plain','cugeo']){$(`#${e} pre`).textContent=(sql[pick.op+'-'+e]||'').replaceAll('{n}',pick.n);$(`#${e} .time`).textContent='–';$(`#${e} i`).style.width=0}$('#result').textContent='';draw()};
+for(const k of['op','n'])$('#'+k).onclick=e=>{const v=e.target.dataset.v;if(!v||busy)return;pick[k]=v;for(const b of $('#'+k).children)b.setAttribute('aria-pressed',b===e.target);show()};
+const num=s=>s<10?s.toFixed(2):s.toFixed(1);
+async function one(e,got){const t0=performance.now();let on=true;
+ const tick=()=>{if(!on)return;const s=(performance.now()-t0)/1000;$(`#${e} .time`).textContent=num(s)+' s';bars({...got,[e]:s});requestAnimationFrame(tick)};tick();
+ try{const r=await(await fetch(`/run?op=${pick.op}&engine=${e}&n=${pick.n}`)).json();if(r.error)throw Error(r.error);got[e]=r.seconds;$(`#${e} .time`).textContent=num(r.seconds)+' s';return r}finally{on=false;bars(got)}}
+const bars=g=>{const m=Math.max(...Object.values(g));for(const e in g)$(`#${e} i`).style.width=100*g[e]/m+'%'};
+$('#go').onclick=async()=>{busy=true;$('#go').disabled=true;show();const got={};
+ try{const a=await one('cugeo',got),b=await one('plain',got),d=Math.abs(a.sum-b.sum)/b.sum;
+  $('#result').textContent=`${(b.seconds/a.seconds).toFixed(1)} times faster`;
+  const s=document.createElement('small');s.textContent=`Total area ${(a.sum/1e6).toFixed(3)} km² with cuGeo and ${(b.sum/1e6).toFixed(3)} km² without. They differ by ${d<1e-12?'nothing measurable':'1 part in '+Math.round(1/d).toLocaleString('en-US')}.`;$('#result').append(s)}
+ catch(e){$('#result').textContent='The query failed: '+e.message}
+ busy=false;$('#go').disabled=false};
+function draw(){const c=$('#map'),w=c.clientWidth*devicePixelRatio,g=c.getContext('2d');c.width=c.height=w;if(!shapes)return;
+ const{x,y,half}=shapes,k=w/(2*half),px=1.2*devicePixelRatio;
+ const put=(list,fill,line,wide=1)=>{for(const p of list){g.beginPath();for(const r of p){r.forEach(([a,b],i)=>g[i?'lineTo':'moveTo']((a-x+half)*k,w-(b-y+half)*k));g.closePath()}if(fill){g.fillStyle=fill;g.fill('evenodd')}if(line){g.strokeStyle=line;g.lineWidth=px*wide;g.stroke()}}};
+ if(pick.op==='buffer'){put(shapes.buffers,'#e0115f2e','#e0115f');put(shapes.buildings,'#0b1f4b')}
+ else{put(shapes.zones,'#eef1f7','#0b1f4b',2.5);put(shapes.buildings,'#c3cbdc');put(shapes.clipped,'#e0115f')}
+ $('#note').textContent=pick.op==='buffer'?`${shapes.buildings.length} buildings (dark) and their 10 m buffers from cuGeo (pink), from the 1 million set.`:`Pink is the part of each building that cuGeo kept, inside a neighborhood outline. Gray lies outside. From the 1 million set.`}
+addEventListener('resize',draw);
+fetch('/sql').then(r=>r.json()).then(r=>{sql=r;show()});
+fetch('/shapes').then(r=>r.json()).then(r=>{if(r.error)throw Error(r.error);shapes=r;draw()}).catch(e=>$('#note').textContent='No map: '+e.message).finally(()=>$('#go').disabled=false);
+}</script></body></html>
