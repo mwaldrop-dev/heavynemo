@@ -1,7 +1,8 @@
 """Turn the recordings of record.py into the video: camera moves, callouts, pointer and captions, drawn frame by frame.
 
 Usage: build.py REC OUT.mp4 [--stills DIR]     --stills: only one picture per caption and scene, for checking
-The story follows Mike's outline of 26 December 2026. Every number in a caption is read from the recording (outline.json, clip.json), never typed in here.
+The story follows Mike's outline of 26 December 2026. Every number in a caption is read from the recording (outline.json, clip.json)
+or, for the server, from the saved results of its speed test (AWS), never typed in here. The exception is the laptop's range, "about 4 to 10 times", from docs/RESULTS.md.
 The film is drawn in SEGMENTS pieces at the same time and then joined.
 """
 import json
@@ -20,6 +21,7 @@ STILLS = Path(sys.argv[4]) if len(sys.argv) > 4 else None
 os.environ["FONTCONFIG_FILE"] = str(ROOT / "fonts.conf")
 W, H, FPS, PW, PH, VIEW = 1920, 1080, 30, 1366, 669, 940
 FULL = (PW / 2, PH / 2, PW)
+AWS = json.loads((Path(__file__).resolve().parents[2] / "docs/results-aws-2026-12-27/speed-page-20261227-162329.json").read_text())   # the demo page's speed test on the server
 O = json.loads((REC / "outline.json").read_text()); SEGMENTS, SEG = 5, os.environ.get("SEG")
 n = lambda v: f"{v:,}"
 ms = lambda v: f"{int(v + 0.5)} ms" if v < 1000 else f"{v / 1000:.2f} s"
@@ -122,7 +124,7 @@ def story():
     low = lambda t: [745, 590, 618, 40, "paper"]; start = q["fr"][0][0][:-4]; bx = q["j"]["boxes"]
     scene(P, start, ("cuGeo provides GPU acceleration of the core geospatial processing for the database.", FULL, [], 6.0),
           ("The test: draw a 10 m outline around every building, with and without cuGeo.", FULL, [bx["task"]], 7.0),
-          ("With cuGeo, the GPU does the geometry. Without it, the CPU does. This is one laptop, with one run each.", FULL, [join(bx["cugeo"], bx["plain"])], 8.5), ext=".jpg", cover=low)
+          ("With cuGeo, the GPU does the geometry. Without it, the CPU does. The first tests are on one laptop, with one run each.", FULL, [join(bx["cugeo"], bx["plain"])], 8.5), ext=".jpg", cover=low)
     lead = 1.5; stop = q["at_plain"] + q["plain"]      # when the measured time is over, go to the result: the page's clock would run on while it fetches the shapes
     scene(P, None, ("First, 100,000 buildings, in real time.", FULL, [], lead + stop - q["t0"] + 2.0), clip=dict(frames=q["fr"], map=lambda t: q["t0"] - lead + t if q["t0"] - lead + t < stop else q["fr"][-1][1] + 1), pointer=press(bx["run"], lead), tag="Real time", tag_to=lead + stop - q["t0"], cover=low)
     scene(P, "speed-0-0", (f"{sec(q['cugeo'])} with cuGeo, {sec(q['plain'])} without: {q['ratio']:.1f} times faster.", FULL, [join(bx["cugeo"], bx["plain"])], 6.0), cover=low)
@@ -130,8 +132,11 @@ def story():
     scene(P, None, (f"Now all {n(big['rows'])} buildings. The recording is sped up, and the page's clock shows the real time.", FULL, [], lead + run + 1.0),
           clip=dict(frames=big["fr"], map=lambda t: big["t0"] - lead + t if t < lead else big["t0"] + (t - lead) * fast), pointer=press(bx["run"], lead), tag=f"Sped up {fast} times", tag_from=lead, cover=low)
     cu = O["cugeo"]; gpu = cu["buffer"]["gpu_ms"] + cu["join"]["gpu_ms"]; st = first["steps"]; heavy = sum(x["ms"] for x in st) - gpu; assert heavy > 5 * gpu, (heavy, gpu)
-    scene(P, "speed-0-3", (f"{sec(big['cugeo'])} with cuGeo, {sec(big['plain'])} without: {big['ratio']:.1f} times faster.", FULL, [join(bx["cugeo"], bx["plain"])], 7.5),
-          ("This test is almost all geometry. In the quarry question, HeavyDB did most of the work.", FULL, [], 7.5), cover=low)
+    scene(P, "speed-0-3", (f"{sec(big['cugeo'])} with cuGeo, {sec(big['plain'])} without: {big['ratio']:.1f} times faster.", FULL, [join(bx["cugeo"], bx["plain"])], 7.5), cover=low)
+    aws = AWS["runs"][f"buffer-{big['rows']}"]
+    scene(P, None, (f"On a server with an RTX PRO 6000, the same job takes {aws['cugeo']:.1f} s with cuGeo and {aws['plain']:.1f} s without.", FULL, [], 10.0),
+          ("The server's CPU is faster too, so both times drop. The laptop's gain varied between runs, from about 4 to 10 times.", FULL, [], 11.0), card="server")
+    scene(P, "speed-0-3", ("This test is almost all geometry. In the quarry question, HeavyDB did most of the work.", FULL, [], 7.5), cover=low)
     # 7. Data
     title("Data sources", "t-data"); P = "Data sources"
     rows = lambda k, name: (lambda i, v: [v[i][1], v[i][2], v[i + 1][1] + v[i + 1][3] - v[i][1], v[i + 1][4]])(*next((i, v) for v in [b[k + "-rows"]] for i, x in enumerate(v) if x[0] == name))
@@ -160,12 +165,16 @@ def cards():
         if k > 2:
             out.append(box(730, 610, 465, 210, "var(--cugeo)", "GeoNeMo toolkit", "image pipeline, and cuGeo for geometry on the GPU", "new")); lines.append(arrow("M962 604V440"))
         return f'<svg class="ln" viewBox="0 0 1920 940"><defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4L0 8z" fill="#b9c0bc" stroke="none"/></marker></defs>{"".join(lines)}</svg>' + "".join(out)
+    big, aws = speed_run("speed-0-3"), AWS["runs"]["buffer-9634452"]; day = time.strftime("%d %B %Y", time.localtime(big["t0"])); short = lambda v: f"{v:.1f} s" if v < 60 else sec(v)
+    row = lambda name, gpu, a, b: f"<tr><td><b>{name}</b><br><small>{gpu}</small></td><td>{short(a)}</td><td>{short(b)}</td><td><b>{b / a:.1f} times</b></td></tr>"
     link = lambda t, u: f"<li><b>{t}</b><br>{u}</li>"
     return {
         "intro": title("GeoNeMo &#8211; Open Geospatial Toolkit", "Enables agentic geospatial application development along with GPU processing acceleration of the pipeline."),
         "t-example": title("Demo example:<br>land use analysis"), "ex1": example(1), "ex2": example(2), "ex3": example(3),
         "t-question": title("Where are the quarries, and how many buildings are near them?"), "t-how": title("How it works"), "t-parts": title("The parts"),
         "t-cugeo": title("cuGeo: GPU acceleration", "Even with a modest machine, you can see some of the impact."), "t-data": title("Data sources"),
+        "server": f"""<h1>The same test on a server</h1><table class="num sv"><tr><th></th><th>With cuGeo</th><th>Without</th><th>Faster</th></tr>{row("Laptop", "RTX 5000 Ada (16 GB)", big["cugeo"], big["plain"])}{row("AWS server", "RTX PRO 6000 Blackwell Server Edition (96 GB)", aws["cugeo"], aws["plain"])}</table>
+          <p class="note">All {n(big["rows"])} buildings, the demo page's speed test, one run each.<br>Laptop {day}, server {AWS["measured"].split(" on ")[1]}.</p>""",
         "credits": """<h1>Credits</h1><div class="cr"><p><b>cuGeo functions in HeavyDB:</b> build on public pull request 1115 by mflaxman10, with local changes.</p><p><b>Model:</b> Clay v1.5 by the Clay project, Apache 2.0.</p>
           <p><b>Satellite image:</b> Contains modified Copernicus Sentinel data 2026.</p><p><b>Buildings and land use:</b> &copy; OpenStreetMap contributors, Overture Maps Foundation, Microsoft, Esri Community Maps contributors (ODbL, CC BY 4.0).</p>
           <p class="big">Independent prototype. Not made or endorsed by NVIDIA. HeavyDB, cuGeo and GeoNeMo are NVIDIA open-source projects.</p></div>""",
@@ -183,6 +192,7 @@ PAGE = """<!DOCTYPE html><meta charset="utf-8"><style>
 .card{position:absolute;inset:0;background:#111312;padding:56px 110px;font-size:36px;line-height:1.35}.card h1{font-size:50px;margin-bottom:30px}.card table{border-collapse:collapse;width:100%}.card td,.card th{padding:12px 16px 12px 0;border-bottom:2px solid #333837;text-align:left;vertical-align:top}.card th{color:#b9c0bc;font-weight:600}
 .set td:first-child{width:310px;font-weight:600}.num td:nth-child(n+2),.num th:nth-child(n+2){text-align:right}.card li{margin:0 0 24px;padding-left:10px}.card ul{padding-left:44px}.cr p{margin-bottom:30px;font-size:38px}.big{font-size:42px!important;font-weight:600;margin-top:56px}
 .d{position:absolute;background:#222625;border-left:12px solid var(--c);border-radius:14px;padding:26px 30px;display:flex;flex-direction:column;gap:8px}.d b{font-size:44px}.d span{font-size:32px;color:#cfd5d1;line-height:1.3}.d.new{outline:4px solid #76b900;outline-offset:6px}.ln{position:absolute;inset:0}.ln>path{fill:none;stroke:#b9c0bc;stroke-width:5}
+.sv{margin-top:70px;font-size:50px}.card .sv td{padding:34px 16px 34px 0;vertical-align:middle}.card .sv td:last-child{color:#8fd400}.sv small{font-size:34px;color:#cfd5d1}.note{margin-top:60px;font-size:32px;color:#b9c0bc}
 .cover{position:absolute}
 .mid{height:100%;display:flex;flex-direction:column;justify-content:center;gap:40px}.mid p{padding-left:58px;font-size:46px;line-height:1.35;max-width:1500px}.card h1.huge{font-size:92px;line-height:1.12;margin-bottom:0;border-left:14px solid #76b900;padding-left:44px}.mid .say{font-size:50px}
 .card ul.links{font-size:33px;line-height:1.3;list-style:none;padding:0}.card ul.links li{margin-bottom:20px;padding:0}.card ul.links b{color:#8fd400}

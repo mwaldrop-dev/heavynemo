@@ -7,7 +7,7 @@ Last updated 2026-12-27.
 - cuGeo runs inside HeavyDB: buffer and clip on all 9.6 million New York metro buildings within 4 GB of GPU memory, checked against GEOS.
 - Satellite image search demo: click a place, four land use questions, "How it works", "Pick your parts", "Data sources" and a live speed test.
 - Read-only agent tools (MCP server) with their own HeavyDB login.
-- A 4-minute captioned video. The owner has not said yet whether it is final.
+- A captioned video of 4 min 21 s, with the RTX PRO 6000 speed test added on 2026-12-27. The owner has not said yet whether it is final.
 - The kit, with the current demo. All its checks pass in a separate copy on the laptop.
 - First run on an RTX PRO 6000, on AWS (2026-12-27): the benchmark, the batch test and the page's speed test. The owner reports that `check.sh` said OK throughout. See `RESULTS.md`.
 
