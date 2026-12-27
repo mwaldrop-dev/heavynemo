@@ -31,7 +31,7 @@ The kit is in the Releases of the project's private GitHub repository, in parts.
 ```bash
 sudo apt-get update && sudo apt-get install -y gh
 gh auth login --hostname github.com --git-protocol https --web     # shows a code to enter at github.com/login/device
-gh repo clone OWNER/heavynemo         # OWNER is the GitHub account that holds the project
+gh repo clone mwaldrop-dev/heavynemo
 heavynemo/kit/get-kit.sh           # downloads, checks and unpacks it here
 cd heavydb-cugeo-kit
 sudo ./setup.sh           # checks the machine, installs packages, loads the data
