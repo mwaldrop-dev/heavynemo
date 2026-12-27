@@ -34,8 +34,10 @@ Last updated 2026-12-27.
 
 ## Open
 
-1. **Keep shapes on the GPU** between HeavyDB and cuGeo. This is the largest gain left, and the largest change to HeavyDB. The AWS run confirms it: cuGeo's own GPU
-   work is 2.0 of 5.6 s when buffering and 0.2 of 1.8 s when clipping.
+This is a list of possibilities, not a work order. Ask the owner before starting any of them.
+
+1. **Possible future path, do not start: keep shapes on the GPU** between HeavyDB and cuGeo. On 2026-12-27 the owner said it may not be necessary yet and that the demo
+   helps as it is. It is the largest speed gain left, and the largest change to HeavyDB: on AWS cuGeo's own GPU work is 2.0 of 5.6 s when buffering and 0.2 of 1.8 s when clipping.
 2. Try a larger area on the RTX PRO 6000, one that does not fit on the laptop (`kit/README.md`, "A larger area").
 3. Overlap the stages (prepare one batch while the GPU works on another), then use several GPUs.
 4. Batches for distance, the yes/no relationship tests, centroid and boundary, which still send everything at once.

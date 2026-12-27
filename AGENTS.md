@@ -10,7 +10,8 @@ The people it speaks to are software developers with geospatial products, cuGeo'
 Core message: **use the parts of the stack you need, and bring your own database.** Say that it takes integration work and that only HeavyDB was tried.
 Never write "plug and play" or "any database".
 
-The kit has run on an RTX PRO 6000 on AWS (2026-12-27, `docs/RESULTS.md`). What to do next is in `docs/STATUS.md`.
+The kit has run on an RTX PRO 6000 on AWS (2026-12-27, `docs/RESULTS.md`). No next step has been chosen. `docs/STATUS.md` lists the open points;
+ask Mike before starting one. Keeping shapes on the GPU between HeavyDB and cuGeo is a possible future path, not current work.
 
 ## How it fits together
 
