@@ -13,7 +13,8 @@ database tried.
 | See the speed results and what they leave out | [docs/RESULTS.md](docs/RESULTS.md) |
 | Know what is done, decided and still open | [docs/STATUS.md](docs/STATUS.md) |
 | Build everything from source | [docs/BUILD.md](docs/BUILD.md) |
-| Understand the demo | [image-search/README.md](image-search/README.md) |
+| Understand the satellite search demo | [image-search/README.md](image-search/README.md) |
+| Understand the hurricane demo | [hurricane/README.md](hurricane/README.md) |
 
 ![The demo page](image-search/dark-demo-screenshots.jpg)
 
@@ -23,5 +24,6 @@ database tried.
   [HeavyDB pull request 1115](https://github.com/heavyai/heavydb/pull/1115) by mflaxman10, with our changes in [heavydb-patches](heavydb-patches/).
 - Map data: © OpenStreetMap contributors, Overture Maps Foundation, Microsoft, Esri Community Maps contributors (ODbL, some CC BY 4.0).
 - Satellite picture: contains modified Copernicus Sentinel data 2026.
-- Every source with its license: [image-search/DATA-SOURCES.md](image-search/DATA-SOURCES.md). The project itself has no license yet, so
+- Hurricane demo: aerial photos from NOAA and USDA NAIP; building outlines © OpenStreetMap contributors, Overture Maps Foundation.
+- Every source of the satellite search, with its license: [image-search/DATA-SOURCES.md](image-search/DATA-SOURCES.md). The project itself has no license yet, so
   the owner decides before anyone outside gets a copy.

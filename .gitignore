@@ -12,6 +12,7 @@ immerse-web.conf
 *.mp4
 *.parquet
 *.npy
+!/hurricane/code/**/*.npy
 *.ckpt
 
 # Bridge records: not used, see AGENTS.md

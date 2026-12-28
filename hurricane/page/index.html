@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Hurricane damage list</title>
+<meta name="claude:search" content="An interactive list and aerial map of buildings that look gone after a hurricane, for two Florida beach towns. Streets are ranked by buildings gone; clicking a building shows its before and after photos, and a viewer can correct the call. A How it works view follows one house from the aerial photo to the written brief. Looks like a clean emergency mapping tool with red outlines on aerial photos.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;750&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111312);--ink:light-dark(#141414,#f2f2ef);--mut:light-dark(#5b5f5e,#a9aeac);--line:light-dark(#d9dcda,#333836);--sel:light-dark(#fdeceb,#3a1a18);--red:light-dark(#c81e14,#ff6a5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,Arial,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 14px;cursor:pointer}
+button:focus-visible,polygon:focus-visible{outline:3px solid #2f7bff;outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between;padding:18px 20px 14px;border-bottom:3px solid var(--ink)}
+h1{font-size:clamp(26px,3.4vw,38px);line-height:1.05;font-weight:750;margin:0;letter-spacing:-.01em}
+header p{margin:6px 0 0;color:var(--mut);max-width:62ch}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+main{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr) minmax(0,340px)}
+section{padding:16px 20px}
+#list{border-right:1px solid var(--line);overflow:auto}
+#detail{border-left:1px solid var(--line);overflow:auto}
+h2{font-size:18px;margin:0 0 4px;font-weight:750}
+.note{color:var(--mut);font-size:14px;margin:0 0 12px}
+#brief{margin:0 0 20px;font-size:17px}#brief b,#brief span,#brief small{display:block}#brief b{margin-bottom:4px}#brief small{color:var(--mut);font-size:14px;margin-top:6px}
+ol{list-style:none;margin:0 -8px;padding:0}
+ol button{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 10px;width:100%;text-align:start;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 8px;align-items:center}
+ol button[aria-pressed=true]{background:var(--sel);color:var(--ink)}
+ol b{font-size:28px;line-height:1;color:var(--red);font-weight:750;grid-row:span 2;text-align:end}
+ol small{color:var(--mut);font-size:14px}
+#map{position:relative;padding:0;background:#1b2422}
+svg{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+polygon{vector-effect:non-scaling-stroke;stroke-width:1.5;cursor:pointer;fill:transparent;stroke:#fff}
+polygon.gone{stroke:#ff3b2f;stroke-width:2.5;fill:#ff3b2f66}
+polygon.unclear{stroke:#ffb020;stroke-width:2.5;stroke-dasharray:4 3;fill:#ffb02040}
+polygon.dim{opacity:.35}
+polygon.on{stroke:#35d6ff;stroke-width:4;stroke-dasharray:none}
+.bar{position:absolute;display:flex;flex-wrap:wrap;gap:8px;left:12px;right:12px;top:12px;pointer-events:none}
+.bar>*{pointer-events:auto}.bar button{background:var(--bg)}.bar button[aria-pressed=true]{background:var(--ink)}
+.bar span{flex:1;pointer-events:none}
+.key{position:absolute;left:12px;bottom:12px;background:var(--bg);border-radius:6px;padding:6px 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 16px}
+.key i{display:inline-block;width:13px;height:13px;margin-right:6px;vertical-align:-2px;border:2px solid #9a9f9d}
+.key .g{border-color:#ff3b2f;background:#ff3b2f66}.key .u{border:2px dashed #c77f00;background:#ffb02040}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 14px}
+figure{margin:0}figcaption{font-size:14px;color:var(--mut);margin-top:3px}
+.ph{aspect-ratio:1;background-size:200% 1000%;background-color:#26302d;border-radius:4px}
+.call{font-size:26px;font-weight:750;line-height:1.1;margin:0}.call.gone{color:var(--red)}
+.acts{display:grid;gap:8px;margin:0 0 16px}
+#log{list-style:none;margin:0;padding:0;font-size:15px}#log li{border-top:1px solid var(--line);padding:8px 0}#log code{font:12px/1.4 ui-monospace,Consolas,monospace;color:var(--mut);overflow-wrap:anywhere}
+footer{border-top:3px solid var(--ink);padding:22px 20px 36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:20px 36px;font-size:15px}
+footer p{margin:4px 0 0;max-width:62ch}
+@media(min-width:1080px){main{height:max(560px,calc(100vh - 118px))}}
+@media(max-width:1079px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#map{grid-column:1/-1;height:min(62vh,560px);order:-1}}
+@media(max-width:640px){main{grid-template-columns:minmax(0,1fr)}#detail{order:0;border:0;border-bottom:1px solid var(--line)}#list{order:1;border:0}section,header,footer{padding-inline:16px}.key{font-size:13px}}
+[hidden]{display:none!important}
+#how>div,#how>ol{max-width:1160px;margin-inline:auto}
+#how{padding-block:28px 48px}
+#how h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 8px;text-wrap:balance}
+#how h3{font-size:22px;line-height:1.2;margin:0 0 6px;font-weight:750}
+#how p{margin:0 0 10px;max-width:60ch}
+#how .run{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:22px auto 8px;border-block:3px solid var(--ink)}
+.run div{padding:12px 14px 12px 0}.run b{display:block;font-size:clamp(28px,4vw,44px);line-height:1;font-weight:750}.run div:last-child b{color:var(--red)}.run span{font-size:15px;color:var(--mut)}
+#steps{margin:0;display:block}
+#steps>li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px 40px;padding:28px 0;border-top:1px solid var(--line);align-items:center}
+#steps>li:first-child{border-top:0}
+#steps .by{color:var(--mut);font-size:15px;margin:0}
+#steps svg{height:auto;touch-action:auto;cursor:auto;border-radius:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two img,.num{display:block;width:100%;border-radius:4px}
+.num{image-rendering:pixelated;height:92px;margin-bottom:22px}
+.scale{position:relative;height:16px;border:2px solid var(--ink);border-radius:3px;background:linear-gradient(90deg,transparent 30%,#ffb02099 30% 70%,#ff3b2f99 70%)}
+.scale i{position:absolute;left:33.8%;top:-9px;width:4px;height:30px;background:var(--ink)}
+.ends{position:relative;display:flex;justify-content:space-between;font-size:14px;color:var(--mut);margin-top:10px}
+.rec{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin:0;display:grid;grid-template-columns:108px minmax(0,1fr);gap:4px 12px;font-size:15px}
+.rec dt{color:var(--mut)}.rec dd{margin:0;overflow-wrap:anywhere}.rec+.rec{margin-top:10px}.rec .hot{color:var(--red);font-weight:600}
+blockquote{margin:0;font-size:19px;line-height:1.45;border-block:1px solid var(--line);padding:14px 0}
+#jobs{width:100%;border-collapse:collapse;margin-top:10px}#jobs th,#jobs td{text-align:start;vertical-align:top;padding:10px 16px 10px 0;border-top:1px solid var(--line)}#jobs thead th{border:0;color:var(--mut);font-weight:500;font-size:15px}#jobs tbody th{font-weight:600}
+@media(max-width:720px){#steps>li{grid-template-columns:minmax(0,1fr)}#how .run{grid-template-columns:1fr 1fr}#jobs thead{display:none}#jobs tr{display:block;border-top:1px solid var(--line);padding:10px 0}#jobs th,#jobs td{display:block;border:0;padding:2px 0}.rec{grid-template-columns:88px minmax(0,1fr)}}
+</style></head><body>
+<header><div><h1>Which buildings are gone, street by street</h1><p>Replay of NOAA's aerial photos after Hurricane Helene. A model checks every mapped building, Claude looks again at the unsure ones, and people have the last word.</p></div>
+<div class="seg" role="group" aria-label="Photos received so far"><button id="s0">Sept 28 photos</button><button id="s1">Add Oct 2 photos</button><button id="how-btn" aria-pressed="false">How it works</button></div></header>
+<main>
+<section id="list"><p id="brief" aria-live="polite"></p><h2>Where to look first</h2><p class="note">Nearest named road, ranked by buildings that look gone.</p><ol id="roads"></ol></section>
+<section id="map" aria-label="Aerial map"><svg id="svg" preserveAspectRatio="xMidYMid slice"></svg>
+<div class="bar"><div class="seg" id="towns"></div><span></span><div class="seg"><button id="before">Show 2023</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="fit">Whole town</button></div></div>
+<div class="key"><span><i class="g"></i>Looks gone</span><span><i></i>Standing</span><span><i class="u"></i>Needs a visit</span></div></section>
+<section id="detail" aria-live="polite"></section>
+</main>
+<section id="how" hidden>
+<div><h2>Follow one house from the sky to the list</h2><p>This is a house on County Road 459 in Keaton Beach. The model's call on it didn't survive a second look, so it shows every step. The pictures, scores and records below are from the actual run.</p></div>
+<div class="run"><div><b>390</b><span>buildings scored by the model</span></div><div><b>42</b><span>unsure, so Claude looked</span></div><div><b>24</b><span>calls changed</span></div><div><b>18</b><span>left for a person to visit</span></div></div>
+<ol id="steps">
+<li><div><h3>1. NOAA's photos arrive</h3><p>A plane photographs the coast, and NOAA puts the pictures online for anyone to use. Part of one is shown here. The full picture covers about 1.2 by 1.4 kilometers, and each pixel is about 14 centimeters of ground.</p><p class="by">Done by: NOAA</p></div>
+<svg viewBox="0 0 900 640" role="img" aria-label="Aerial photo of Keaton Beach with the house marked"><image href="img/how-tile.jpg" width="900" height="900"/><rect x="527" y="210" width="36" height="36" fill="none" stroke="#35d6ff" stroke-width="5"/><text x="577" y="238" font-size="26" font-weight="600" fill="#fff" stroke="#000" stroke-width="5" paint-order="stroke">The house</text></svg></li>
+<li><div><h3>2. Each building is cut out</h3><p>The Overture map supplies the outline of every building it knows. The outline picks out the 40-meter square around the house in the photos from before and after the storm. A house with no outline is never checked.</p><p class="by">Done by: ordinary code, with Overture's map. This is the job planned for cuGeo.</p></div>
+<div class="two"><figure><svg viewBox="0 0 40 40" role="img" aria-label="The house in 2023"><image href="img/how-before.jpg" width="40" height="40"/><path d="M25.9 24.8V15.1H14.1L14.2 24.9Z" fill="none" stroke="#35d6ff" stroke-width=".5"/></svg><figcaption>August 31, 2023</figcaption></figure><figure><svg viewBox="0 0 40 40" role="img" aria-label="The house in 2024"><image href="img/how-after.jpg" width="40" height="40"/><path d="M25.9 24.8V15.1H14.1L14.2 24.9Z" fill="none" stroke="#35d6ff" stroke-width=".5"/></svg><figcaption>September 28, 2024</figcaption></figure></div></li>
+<li><div><h3>3. A model scores it</h3><p>Clay, an open image model, turns the after photo into 1,024 numbers that describe what it sees. A small damage model reads those numbers and gives a score from 0 to 100. It learned from Keaton Beach buildings that Claude had labeled by eye.</p><p>This house scored 34, which counts as standing. But scores from 30 to 70 are treated as unsure, so it goes to a second look.</p><p class="by">Done by: Clay and a small damage model</p></div>
+<div><img class="num" src="img/how-numbers.png" alt="The 1,024 numbers Clay produced for this house, drawn as colored cells"><div class="scale"><i></i></div><div class="ends"><span>0, standing</span><span style="position:absolute;left:33.8%;transform:translateX(-50%)">34, this house</span><span>100, gone</span></div></div></li>
+<li><div><h3>4. The call is filed with its evidence</h3><p>GeoNeMo's knowledge base stores one record per building: the call, the score, the place, what the model can't tell, and links to NOAA's original photos. A fingerprint of each photo file shows if it was ever swapped.</p><p class="by">Done by: NVIDIA GeoNeMo</p></div>
+<dl class="rec"><dt>Record</dt><dd><code>gkb_1XKZFRMCW7693Y1KJ9Y0NNRQJG</code></dd><dt>From</dt><dd>damage-finder</dd><dt>Call</dt><dd>The building is standing</dd><dt>Score</dt><dd>0.338</dd><dt>Evidence</dt><dd>2 NOAA photos, before and after</dd><dt>Limits</dt><dd>Scored from the after photo only. Doesn't grade partial damage.</dd></dl></li>
+<li><div><h3>5. Claude takes a second look</h3><p>Claude gets both photos, without the score, and writes down what it sees. The house has tilted and moved, so "standing" wasn't a safe call.</p><p>The new record replaces the old one on the list. The old one stays in GeoNeMo, so anyone can see who changed what, and why.</p><p class="by">Done by: Claude, stored in NVIDIA GeoNeMo</p></div>
+<div><dl class="rec"><dt>Record</dt><dd><code>gkb_2AAXDSVCJ72NKN8S1FVXWE50WW</code></dd><dt>From</dt><dd>damage-checker</dd><dt>Call</dt><dd class="hot">Can't be called from the photos</dd><dt>Reason</dt><dd>The house is tilted and has shifted. Someone needs to look at it.</dd><dt>Replaces</dt><dd><code>gkb_1XKZFRMCW7693Y1KJ9Y0NNRQJG</code></dd></dl></div></li>
+<li><div><h3>6. The records become a brief</h3><p>Claude reads the current records back from GeoNeMo and writes where to go first. Before the brief is filed, a script checks its counts against the records. The brief also lists the records it was built from.</p><p class="by">Done by: Claude, stored in NVIDIA GeoNeMo</p></div>
+<blockquote id="how-brief"></blockquote></li>
+</ol>
+<div><h2>What each part does, and what's still to come</h2><table id="jobs"><thead><tr><th>Part</th><th>Job</th><th>Today</th></tr></thead><tbody>
+<tr><th>NVIDIA GeoNeMo</th><td>Keeps every call, its evidence and its history, so the three roles can build on each other's work</td><td>Working. 435 records from this run</td></tr>
+<tr><th>Clay</th><td>Turns photos into numbers a damage model can score</td><td>Working, but run directly. GeoNeMo's own Clay add-on takes only satellite images so far</td></tr>
+<tr><th>Claude</th><td>Checks the unsure buildings and writes the briefs</td><td>Working, but each step was started by hand. Next is to have it run when new photos land</td></tr>
+<tr><th>NVIDIA cuGeo</th><td>Matches buildings to photos and streets on a GPU</td><td>Two towns are small enough for ordinary code. It does the matching for the whole coast, about 727,000 buildings under the photos</td></tr>
+<tr><th>This page</th><td>Shows the list, and lets people correct it</td><td>A replay of one saved run. Your corrections stay in your browser</td></tr>
+</tbody></table></div>
+</section>
+<footer>
+<div><h2>How often it's right</h2><p id="acc"></p></div>
+<div><h2>What it misses</h2><p>It checks only buildings of at least 40 square meters that are on the Overture map. Many houses you can see here have no outline, above all in the southwest of Horseshoe Beach, so those houses are not counted at all. It doesn't grade partial damage.</p></div>
+<div><h2>What "gone" means</h2><p>The before photos are from August 31, 2023, the day after Hurricane Idalia. Some buildings may have been taken down before Helene, so this page doesn't say what caused a loss.</p></div>
+<div><h2>What isn't live</h2><p>This page replays one saved run. Claude started each step by hand, and your corrections stay in your browser. Open "How it works" at the top to follow one house through every step.</p></div>
+<div><h2>Sources</h2><p>Photos: NOAA National Geodetic Survey, Emergency Response Imagery. Building outlines and roads: Overture Maps, including Microsoft data and © OpenStreetMap contributors.</p></div>
+</footer>
+<script>
+{
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg',KEY='damage-list-v1';
+let T=[],B=[],stop=0,town=0,road=null,sel=null,before=false,vb=null,ed={};
+try{ed=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const id=(t,i)=>T[t].key+i, last=(t,i)=>(ed[id(t,i)]||[]).at(-1);
+const model=b=>b[3]>.5?'gone':'standing', chk=(t,i)=>T[t].c[i];
+const SAY={gone:'looks gone',standing:'standing',unclear:"can't tell, needs a visit"};
+const call=(t,i)=>last(t,i)?.v||chk(t,i)?.[0]||model(T[t].b[i]);
+const rn=b=>b[2]||'No named road nearby';
+const shown=()=>stop?[0,1]:[0];
+const n=(k,one,many)=>k+' '+(k===1?one:many);
+const count=t=>T[t].b.filter((b,i)=>call(t,i)==='gone').length;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(ed))}catch{}}
+function ranks(){const m=new Map;for(const t of shown())T[t].b.forEach((b,i)=>{const k=t+'|'+rn(b);const r=m.get(k)||{k,t,name:rn(b),g:0,a:0,u:0};r.a++;if(call(t,i)==='gone')r.g++;if(call(t,i)==='unclear')r.u++;m.set(k,r)});return[...m.values()].filter(r=>r.g||r.u).sort((a,b)=>b.g-a.g||b.u-a.u||b.g/b.a-a.g/a.a||a.name.localeCompare(b.name))}
+function drawList(){
+  const q=B[stop],k=shown().reduce((a,t)=>a+T[t].b.filter((b,i)=>last(t,i)).length,0);
+  $('brief').replaceChildren(el('b','',q.title),el('span','',q.text),el('small','',`Brief written by Claude from ${q.n} records.${k?` You've corrected ${n(k,'building','buildings')} since, so its counts may be out of date.`:''}`));
+  $('roads').replaceChildren(...ranks().map(r=>{const li=el('li'),b=el('button');b.setAttribute('aria-pressed',road===r.k);b.append(el('b','',r.g),el('span','',r.name),el('small','',`of ${r.a}${stop?' in '+T[r.t].name:''}${r.u?`, ${r.u} to visit`:''}`));
+    b.onclick=()=>{road=road===r.k?null:r.k;if(road){town=r.t;const c=T[r.t].b.map((q,i)=>[q,i]).filter(([q])=>rn(q)===r.name);c.sort((x,y)=>(call(r.t,y[1])==='gone')-(call(r.t,x[1])==='gone')||y[0][3]-x[0][3]);sel=c[0][1];zoomTo(c.map(x=>x[0]))}else vb=null;draw()};li.append(b);return li}));
+}
+function zoomTo(c){const xs=c.map(b=>b[0]),ys=c.map(b=>b[1]),m=45;box(Math.min(...xs)-m,Math.min(...ys)-m,Math.max(...xs)-Math.min(...xs)+2*m,Math.max(...ys)-Math.min(...ys)+2*m)}
+// widen the box to the frame's shape so nothing asked for is cropped
+function box(x,y,w,h){const r=$('svg').getBoundingClientRect(),a=r.width/r.height||1;if(w/h<a){x-=(h*a-w)/2;w=h*a}else{y-=(w/a-h)/2;h=w/a}vb=[x,y,w,h];setBox()}
+function setBox(){$('svg').setAttribute('viewBox',vb.join(' '))}
+function zoom(f,cx=.5,cy=.5){const w=Math.min(9000,Math.max(40,vb[2]*f)),k=w/vb[2];vb=[vb[0]+vb[2]*(1-k)*cx,vb[1]+vb[3]*(1-k)*cy,w,vb[3]*k];setBox()}
+function drawMap(){
+  const t=T[town],s=$('svg');
+  if(s.dataset.k!==t.key+before){s.dataset.k=t.key+before;const im=document.createElementNS(NS,'image');im.setAttribute('width',t.w);im.setAttribute('height',t.h);im.setAttribute('preserveAspectRatio','none');im.setAttribute('href',`img/${t.key}-${before?2023:2024}.jpg`);s.replaceChildren(im,document.createElementNS(NS,'g'))}
+  s.lastChild.replaceChildren(...t.b.map((b,i)=>{const p=document.createElementNS(NS,'polygon');p.setAttribute('points',b[5]);p.setAttribute('class',[call(town,i),'',road&&road!==town+'|'+rn(b)?'dim':'',sel===i?'on':''].join(' '));p.dataset.i=i;return p}));
+  if(!vb)box(0,0,t.w,t.h);
+  $('towns').replaceChildren(...shown().map(k=>{const b=el('button','',T[k].name);b.setAttribute('aria-pressed',k===town);b.onclick=()=>{if(k!==town){town=k;road=null;sel=worst(k);vb=null;draw()}};return b}));
+  $('before').setAttribute('aria-pressed',before);
+}
+function drawDetail(){
+  const d=$('detail'),b=T[town].b[sel],c=call(town,sel),e=ed[id(town,sel)]||[];
+  const h=el('p','call '+c,{gone:'Looks gone',standing:'Standing',unclear:'Needs a visit'}[c]);
+  const w=el('p','note',`${rn(b)}, ${T[town].name}`);
+  const pair=el('div','pair');
+  ['August 31, 2023',town?'October 2, 2024':'September 28, 2024'].forEach((x,k)=>{const f=el('figure'),p=el('div','ph');p.style.backgroundImage=`url(img/${T[town].key}-p${String(Math.floor(sel/10)).padStart(2,'0')}.jpg)`;p.style.backgroundPosition=`${k*100}% ${(sel%10)/9*100}%`;p.setAttribute('role','img');p.setAttribute('aria-label',`The building on ${x}`);f.append(p,el('figcaption','',x));pair.append(f)});
+  const acts=el('div','acts');
+  for(const v of ['gone','standing'])if(v!==c){const a=el('button','',v==='gone'?'Correct it: this looks gone':'Correct it: this is standing');a.id='to-'+v;a.onclick=()=>{(ed[id(town,sel)]??=[]).push({v,t:Date.now()});save();draw()};acts.append(a)}
+  if(e.length){const u=el('button','','Undo last correction');u.onclick=()=>{e.pop();if(!e.length)delete ed[id(town,sel)];save();draw()};acts.append(u)}
+  const nx=el('button','','Next building to check');nx.onclick=()=>{const q=T[town].b.map((x,i)=>i).filter(i=>(!road||road===town+'|'+rn(T[town].b[i]))&&call(town,i)!=='standing').sort((x,y)=>T[town].b[y][3]-T[town].b[x][3]);if(!q.length)return;sel=q[(q.indexOf(sel)+1)%q.length];const z=T[town].b[sel];if(z[0]<vb[0]||z[0]>vb[0]+vb[2]||z[1]<vb[1]||z[1]>vb[1]+vb[3]){vb=[z[0]-vb[2]/2,z[1]-vb[3]/2,vb[2],vb[3]];setBox()}draw()};acts.append(nx);
+  const log=el('ul');log.id='log';
+  const x=chk(town,sel),rec=(who,what,why,rid)=>{const l=el('li');l.append(el('strong','',who+': '),what);if(why)l.append(el('div','',why));if(rid)l.append(el('code','',rid));log.append(l)};
+  rec('Finder',SAY[model(b)],`Model score ${Math.round(b[3]*100)} out of 100${x?', so it was sent to the checker':''}.`,x?.[2]);
+  if(x)rec('Checker',(x[4]?'changed to ':'agreed, ')+SAY[x[0]],x[1],x[3]);
+  e.forEach(x=>log.append(el('li','',`You: ${SAY[x.v]}, ${new Date(x.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}`)));
+  d.replaceChildren(h,w,pair,acts,el('h2','','Record'),log);
+}
+let how=false;
+function view(h){how=h;document.querySelector('main').hidden=h;$('how').hidden=!h;$('how-btn').setAttribute('aria-pressed',h)}
+function draw(){drawList();drawMap();drawDetail();$('s0').setAttribute('aria-pressed',!stop&&!how);$('s1').setAttribute('aria-pressed',!!stop&&!how)}
+const first=t=>{const r=ranks().find(r=>r.t===t);if(!r)return draw();road=r.k;const c=T[t].b.map((q,i)=>[q,i]).filter(([q])=>rn(q)===r.name).sort((x,y)=>y[0][3]-x[0][3]);sel=c[0][1];zoomTo(c.map(x=>x[0]));draw()};
+const worst=t=>T[t].b.reduce((m,b,i,a)=>b[3]>a[m][3]?i:m,0);
+$('how-btn').onclick=()=>{view(!how);draw();scrollTo(0,0)};
+$('s0').onclick=()=>{view(false);stop=0;town=0;first(0)};
+$('s1').onclick=()=>{view(false);stop=1;town=1;first(1)};
+$('before').onclick=()=>{before=!before;draw()};
+$('zin').onclick=()=>zoom(.6);$('zout').onclick=()=>zoom(1/.6);$('fit').onclick=()=>{vb=null;road=null;draw()};
+const pt=new Map;let moved=0,gap=0;const sv=$('svg');
+sv.addEventListener('pointerdown',e=>{pt.set(e.pointerId,[e.clientX,e.clientY]);if(pt.size===1)moved=0;gap=0});
+addEventListener('pointermove',e=>{const o=pt.get(e.pointerId);if(!o)return;const r=sv.getBoundingClientRect(),dx=e.clientX-o[0],dy=e.clientY-o[1];pt.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+  if(pt.size===2){const[a,b]=[...pt.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)zoom(gap/g,((a[0]+b[0])/2-r.left)/r.width,((a[1]+b[1])/2-r.top)/r.height);gap=g}
+  else{vb[0]-=dx/r.width*vb[2];vb[1]-=dy/r.height*vb[3];setBox()}});
+for(const x of['pointerup','pointercancel'])addEventListener(x,e=>{pt.delete(e.pointerId);gap=0});
+sv.addEventListener('click',e=>{const i=e.target.dataset?.i;if(i!=null&&moved<8){sel=+i;draw()}});
+sv.addEventListener('wheel',e=>{e.preventDefault();const r=sv.getBoundingClientRect();zoom(Math.exp(e.deltaY*.0015),(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)},{passive:false});
+const ro=new ResizeObserver(()=>{if(!how&&T.length&&vb&&!road){const c=[vb[0]+vb[2]/2,vb[1]+vb[3]/2,vb[2]];const r=sv.getBoundingClientRect(),h=c[2]*r.height/r.width;vb=[vb[0],c[1]-h/2,c[2],h];setBox()}});
+$('brief').textContent='Loading the photos and buildings…';
+fetch('data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{T=d.towns;B=d.briefs;$('how-brief').textContent=B[0].text;
+  const s=t=>{const c={g:0,G:0,w:0,S:0,u:0};T[t].b.forEach(b=>{const f=b[3]>.5;if(b[4]==='gone'){c.G++;f&&c.g++}else if(b[4]==='standing'){c.S++;f&&c.w++}else c.u++});return c},a=s(0),b=s(1);
+  $('acc').textContent=`The model on its own: in ${T[0].name} it found ${a.g} of ${a.G} buildings that Claude judged gone by eye, and wrongly flagged ${a.w} of ${a.S} standing ones. In ${T[1].name}, which it hadn't seen in training, it found ${b.g} of ${b.G} and wrongly flagged ${b.w} of ${b.S}. The ${a.u+b.u} buildings too unclear to judge aren't counted. No damage records were used.`;
+  sel=worst(0);first(0);ro.observe(sv)}).catch(()=>{$('brief').textContent='The building data didn\'t load. Reload the page to try again.'});
+}
+</script></body></html>

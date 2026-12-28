@@ -45,6 +45,9 @@ SELECT left_id, right_id, geom FROM TABLE(tf_cugeo_st_intersection_join(CURSOR(S
 | `scripts/cugeo/` | cuGeo beside HeavyDB: build, data download, benchmark and correctness checks, saved results |
 | `scripts/heavydb-cugeo/` | cuGeo inside HeavyDB. `pr1115/` is current; `bridge/`, `cugeo-buffer.patch` and `check_*.py` belong to our first prototype, kept for reference |
 | `scripts/*.sh` | the plain HeavyDB and Immerse builds |
+| `hurricane/` | the second demo: finding destroyed homes in aerial photos after Hurricane Helene. `README.md` first |
+| `showcase/` | one page that joins both demos, as saved replays. Open `index.html` through a local web server |
+| `overview-video/` | source of the short video that introduces both demos. The finished video is in Releases |
 | `docs/` | `RESULTS.md`, `STATUS.md`, `BUILD.md`, and `reports/`: dated write-ups, each with a line on what is superseded |
 | `cugeo-setup-notes.md`, `heavydb-build-notes.md` | detailed working notes, in date order, with paths on the first machine |
 
@@ -79,7 +82,8 @@ Check your work with the scripts that exist: `kit/check.sh`, `kit/check.sh image
 
 - **Do not contact the author of pull request 1115, or post or push to HeavyDB's, cuGeo's or GeoNeMo's repositories,** without asking Mike. More testing
   comes first. cuGeo takes issues, not outside code.
-- **This repository is public** (Mike's choice, 2026-12-28), so never commit anything private. Do not send its files or the video to anyone. Sharing is Mike's step.
+- **Treat this repository as public.** Its GitHub copy has been public at times. Files with the places of single damaged buildings are held back while it is (`hurricane/README.md`).
+  Commit no passwords, private remarks or partner plans. Do not send its files or the video to anyone. Sharing is Mike's step.
 - **Bridges stay out of the demo.** Records of bridges were added once and removed because they confused the story.
 - **Results of the land use questions are "leads to check".** Never "unpermitted", "violations" or "overdue".
 - **Name companies only as data or software credits,** or in the one line on the page that is attributed to NVIDIA's public December 2026 posts.

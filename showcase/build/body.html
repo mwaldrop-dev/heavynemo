@@ -1,0 +1,106 @@
+<header class="top"><a href="#overview">GeoNeMo in two examples</a>
+<nav aria-label="Pages"><span>Satellite search <a href="#search">Demo</a><a href="#search-how">How it works</a></span><span>Storm damage <a href="#storm">Demo</a><a href="#storm-how">How it works</a></span></nav></header>
+
+<div id="v-overview" class="view">
+<div class="wide intro"><h1>Two questions answered from the sky, with one toolkit</h1>
+<p>GeoNeMo is NVIDIA's open toolkit for AI agents that work with maps and imagery. It gives them skills, tools and a shared memory for what they find. These two examples start the same way and then use different parts of it.</p></div>
+<div class="pics">
+<article style="background-image:url(img/hero-search.jpg)"><div><h2>Where else does it look like this?</h2><p>Satellite search takes ten known quarries and finds the places most like them among 28,524 squares around New York. By eye, 21 of the 25 closest are quarries.</p><p class="acts"><a class="btn go" href="#search">Open the search</a><a class="btn" href="#search-how">How it works</a></p></div></article>
+<article style="background-image:url(img/hero-damage.jpg)"><div><h2>Which streets need help first?</h2><p>After Hurricane Helene, every mapped building in two Florida towns is checked in NOAA's photos. 100 of 390 look gone, and the streets are ranked by how many.</p><p class="acts"><a class="btn go" href="#storm">Open the damage list</a><a class="btn" href="#storm-how">How it works</a></p></div></article>
+</div>
+
+<section class="sec"><div class="wide"><h2>They share four steps, then part ways</h2><p>Both turn a picture into numbers that can be compared. What differs is the last step: one builds a list for planners to check, the other keeps a record that agents and people correct. Pick any picture to see that step in detail. Green marks NVIDIA's parts.</p>
+<p class="lane desk">Satellite search <small>a planner's question, asked of one satellite picture</small></p>
+<ol class="lanes" id="lanes"></ol>
+<p class="lane desk" style="margin:14px 0 0">Storm damage <small>an emergency manager's question, asked of NOAA's aerial photos</small></p>
+</div></section>
+
+<section class="sec fill"><div class="wide"><h2>Each example shows a different half of GeoNeMo</h2><p>Satellite search leans on fast image processing and geometry. Storm damage leans on the knowledge base, where agents build on each other's findings.</p>
+<table class="who"><thead><tr><th>Part</th><th>In satellite search</th><th>In storm damage</th></tr></thead><tbody>
+<tr><th><mark>GeoNeMo image pipeline</mark><small>Cuts satellite pictures up and runs the image model</small></th><td data-l="In satellite search">Turned one picture into 28,524 described squares in under 4 minutes on a laptop GPU</td><td data-l="In storm damage" class="no">Not used. It reads satellite pictures, and these are photos from a plane</td></tr>
+<tr><th><mark>cuGeo</mark><small>Geometry on the GPU</small></th><td data-l="In satellite search">Draws 500 meters around each match and finds the buildings inside</td><td data-l="In storm damage">Matches buildings to photos for the whole coast: 1.8 million in 0.03 seconds, against 0.32 on all processor cores. The two towns didn't need it</td></tr>
+<tr><th><mark>GeoNeMo knowledge base</mark><small>Findings with evidence and history</small></th><td data-l="In satellite search" class="no">Not used. The answer is a list to check</td><td data-l="In storm damage">Holds 435 records: every call, its photos, who changed it and why</td></tr>
+<tr><th>Clay<small>Open image model, included with GeoNeMo as an add-on</small></th><td data-l="In satellite search">Describes each square in 1,024 numbers</td><td data-l="In storm damage">Describes each building the same way</td></tr>
+<tr><th>AI agents<small>Claude, in this example</small></th><td data-l="In satellite search" class="no">Not needed for the search itself</td><td data-l="In storm damage">Take a second look at 42 unsure buildings, change 24 calls and write the briefs</td></tr>
+<tr><th>Database<small>Bring your own. HeavyDB is also an NVIDIA open-source project</small></th><td data-l="In satellite search">HeavyDB compares the squares and calls cuGeo from SQL</td><td data-l="In storm damage">PostgreSQL, underneath GeoNeMo's knowledge base</td></tr>
+</tbody></table></div></section>
+
+<section class="sec"><div class="wide own"><div><h2>Use the parts you need</h2><p>Neither example runs the whole toolkit. A developer can take the geometry engine, the image pipeline or the knowledge base, and keep the database and product they already have.</p><p>It does take integration work. HeavyDB needed code changes before it could call cuGeo, and it's the only database we connected that way. GeoNeMo is young and changing quickly.</p>
+<p><a class="btn" href="https://github.com/NVIDIA/geonemo" target="_blank" rel="noopener noreferrer">GeoNeMo on GitHub</a></p></div>
+<ul><li><b>Where the GPU matters</b>Drawing 10 meters around all 9.6 million New York area buildings took HeavyDB 5.9 seconds with cuGeo and 47.2 without, on a data center GPU. On a laptop GPU, Clay described 138 storm photos a second, against 3 on its processor.</li>
+<li><b>Where it doesn't</b>Two small towns, or one quick click on the map, run fine without that speed. It pays off on a whole region or a whole coastline.</li>
+<li><b>Who else is involved with GeoNeMo</b>NVIDIA says it is co-engineering geospatial systems with Esri, and that Planet and Wherobots are exploring GeoNeMo. None of them is involved in these demos. <a href="https://blogs.nvidia.com/blog/geonemo-open-toolkit/" target="_blank" rel="noopener noreferrer">Read NVIDIA's announcement</a></li>
+<li class="fine">Both demos here replay saved runs, so nothing on this page is computed live. This is an independent prototype, not made or endorsed by NVIDIA. Times are from single runs or small tests, not official benchmarks.</li></ul></div></section>
+</div>
+
+<div id="v-search" class="view" hidden>
+<div class="head"><div><h1>Find places that look alike</h1><p>A replay of four questions asked of one satellite picture of the New York area, taken November 20, 2026. Each list holds the 25 closest matches to ten known examples. They're leads to check, not findings.</p></div><a class="btn" href="#search-how">How it works</a></div>
+<div class="work">
+<section class="list"><h2>Pick a question</h2><div class="qs" id="s-qs"></div><h2 id="s-lh"></h2><p class="note" id="s-ln"></p><div class="shots" id="s-shots"></div></section>
+<section class="map" aria-label="Satellite picture"><svg id="s-svg" preserveAspectRatio="xMidYMid slice"></svg>
+<div class="bar"><div class="seg"><button id="s-ex" aria-pressed="false">Show the ten examples</button></div><span></span><div class="seg"><button id="s-in" aria-label="Zoom in">+</button><button id="s-out" aria-label="Zoom out">−</button><button id="s-all">Whole picture</button></div></div>
+<div class="key"><span><i class="h"></i>Match</span><span><i class="o"></i>Not on the public map</span><span id="s-ek" hidden><i class="e"></i>Example</span></div></section>
+<section class="detail" id="s-detail" aria-live="polite"></section>
+</div>
+<footer>
+<div><h2>How often it's right</h2><p id="s-acc"></p></div>
+<div><h2>What it misses</h2><p>It finds places that share a broad look, not every one of a kind. Eleven other kinds we tried, such as landfills and solar farms, didn't pass the test and were left out. Most matches were already on the public map, so it suits checking your own records more than discovering new sites.</p></div>
+<div><h2>What isn't live</h2><p>The four answers are saved from the working demo, and their pictures were cut again from the same satellite scene. In the original you can click any spot to search from there. It runs on a computer with an NVIDIA GPU.</p></div>
+<div><h2>Sources</h2><p>Contains modified Copernicus Sentinel data 2026. Land use and buildings: © OpenStreetMap contributors, Overture Maps Foundation, Microsoft, Esri Community Maps contributors.</p></div>
+</footer></div>
+
+<div id="v-search-how" class="view" hidden><section class="how">
+<div><h1>Follow one question from the satellite to the list</h1><p style="font-size:17px;margin-top:12px">A county planner asks where the quarries are, and how much is built near them. The first four steps are the same as in the storm example.</p></div>
+<div class="run"><div><b>28,524</b><span>squares in one picture</span></div><div><b>10</b><span>known quarries as examples</span></div><div><b>25</b><span>closest matches to check</span></div><div><b style="color:inherit">21</b><span>of them are quarries, by eye</span></div></div>
+<ol class="steps">
+<li><div><h3>1. A picture arrives</h3><p>Europe's Sentinel-2 satellites photograph the same places every few days, and anyone can use the pictures. This one is 110 kilometers wide, and each pixel is 10 meters of ground. It has ten color layers, most of them outside what people can see.</p><p>cuGeo opens the layers on the graphics card.</p><p class="by">Done by: <mark>NVIDIA cuGeo</mark>, inside <mark>GeoNeMo's image pipeline</mark></p></div>
+<img class="ten" src="img/s-small.jpg" alt="The satellite picture, from the Catskills to New York City"></li>
+<li><div><h3>2. It is cut into places</h3><p>Here a place is a square 1.28 kilometers wide. Each square starts halfway across the one before it, so a quarry cut in two by one square sits whole in the next.</p><p class="by">Done by: <mark>GeoNeMo's image pipeline</mark></p></div>
+<svg viewBox="0 0 384 256" role="img" aria-label="A quarry with overlapping squares drawn over it"><image href="img/s-quarry-02.jpg" y="-64" width="384" height="384"/><g fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="5 4"><rect x="64" y="64" width="128" height="128"/><rect x="192" y="64" width="128" height="128"/></g><rect x="128" y="64" width="128" height="128" fill="none" stroke="#35d6ff" stroke-width="3"/></svg></li>
+<li><div><h3>3. Each place becomes 1,024 numbers</h3><p>Clay, an open image model, describes each square in 1,024 numbers. Places that look alike get numbers that are alike. This was done once for the whole picture, in under 4 minutes on a laptop, so a question never has to wait for it.</p><p>Nearly every square looks a bit like every other at first. Our own code takes out what they all share, so the differences stand out.</p><p class="by">Done by: Clay, run by <mark>GeoNeMo's image pipeline</mark>. The adjustment is ours</p></div>
+<div><img class="num" style="height:150px;margin:0" src="img/s-numbers.png" alt="1,024 colored cells"><p class="fine" style="margin:8px 0 0">The 1,024 numbers for one square, at the Port Newark docks. Blue is below zero, orange is above.</p></div></li>
+<li><div><h3>4. The numbers are compared with known examples</h3><p>The numbers of ten known quarries are averaged into one description of what a quarry looks like. HeavyDB compares it with every square and ranks them, in less than a tenth of a second.</p><p>Ten examples work better than one. On quarries it hadn't been shown, one example got 16% right and ten got 41%, by a strict count. Random squares got under 1%.</p><p class="by">Done by: HeavyDB, on the GPU</p></div>
+<div><img class="ten" src="img/s-quarry-examples.jpg" alt="Ten known quarries from above"><p class="fine" style="margin:6px 0 14px">The ten examples</p><div class="shots" id="s-five"></div><p class="fine" style="margin:6px 0 0">The five closest matches</p></div></li>
+<li><div><h3>5. The surroundings are added</h3><p>A square on its own says little to a planner. cuGeo draws a line 500 meters around each match, then finds every building that touches the area. A building near two matches is counted once.</p><p>This match has 69 buildings inside and 419 inside or within 500 meters. For all 25 quarry matches, it's 7,972.</p><p class="by">Done by: <mark>NVIDIA cuGeo</mark>, called from HeavyDB, with Overture's buildings</p></div>
+<svg viewBox="0 0 384 256" role="img" aria-label="A match with a 500 meter area around it"><image href="img/s-quarry-01.jpg" y="-64" width="384" height="384"/><rect x="78" y="14" width="228" height="228" rx="50" fill="#76b90044" stroke="#9be31a" stroke-width="3"/><rect x="128" y="64" width="128" height="128" fill="none" stroke="#35d6ff" stroke-width="3"/><g font-size="14" font-weight="600" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke"><text x="134" y="82">The match</text><text x="120" y="34">Within 500 meters</text></g></svg></li>
+<li><div><h3>6. The public map is checked</h3><p>Each match is compared with Overture's land use map. If no quarry is listed there, the square is marked for a person to check. Of the 25 quarry matches, 5 weren't on the map: 2 clearly look like quarries, 2 are wrong, and 1 can't be told from this picture.</p><p>An agency would load its own parcels or permits here instead.</p><p class="by">Done by: our own code, with Overture's map</p></div>
+<div class="two"><figure><div class="big" style="margin:0;background-image:url(img/s-quarry-14.jpg)" role="img" aria-label="A quarry seen from above"></div><figcaption>Not on the map, and clearly looks like a quarry</figcaption></figure><figure><div class="big" style="margin:0;background-image:url(img/s-quarry-25.jpg)" role="img" aria-label="A highway interchange seen from above"></div><figcaption>Not on the map, and wrong: a highway interchange</figcaption></figure></div></li>
+<li><div><h3>7. The planner gets a list</h3><p>The result is 25 places in order, with a picture and a map mark for each. The whole question took about half a second in the original demo.</p><p>For one question, cuGeo's share is small. Its speed shows when the job is big, such as drawing 10 meters around every building in the region.</p><p class="by">Shown in: <a href="#search">the search demo</a></p></div>
+<div><p style="font-weight:600">10 meters around 9.6 million buildings, on a data center GPU</p><div class="bars"><div class="nv"><span>HeavyDB with cuGeo</span><b>5.9 s</b><i style="width:12.5%"></i></div><div><span>HeavyDB alone, on the processor</span><b>47.2 s</b><i></i></div></div><p class="fine" style="margin-top:12px">One run each on an RTX PRO 6000. On the laptop, runs took 14 to 28 seconds with cuGeo and 110 to 115 without.</p></div></li>
+</ol>
+<div class="next"><h2>What happens when agents take over from here?</h2><p>This search ends with a list. The storm example goes further: its findings are stored with evidence, and one agent corrects another.</p><p><a class="btn go" href="#storm-how">See how storm damage works</a></p></div>
+</section></div>
+
+<div id="v-storm" class="view" hidden>
+<div class="head"><div><h1>Which buildings are gone, street by street</h1><p>A replay of NOAA's aerial photos after Hurricane Helene. A model checks every mapped building, Claude looks again at the unsure ones, and people have the last word.</p></div>
+<div class="seg"><button id="s0">Sept 28 photos</button><button id="s1">Add Oct 2 photos</button><a class="btn" href="#storm-how">How it works</a></div></div>
+<div class="work">
+<section class="list"><p id="brief" aria-live="polite"></p><h2>Where to look first</h2><p class="note">Nearest named road, ranked by buildings that look gone.</p><ol id="roads"></ol></section>
+<section class="map" aria-label="Aerial map"><svg id="svg" preserveAspectRatio="xMidYMid slice"></svg>
+<div class="bar"><div class="seg" id="towns"></div><span></span><div class="seg"><button id="before">Show 2023</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="fit">Whole town</button></div></div>
+<div class="key"><span><i class="g"></i>Looks gone</span><span><i></i>Standing</span><span><i class="u"></i>Needs a visit</span></div></section>
+<section class="detail" id="detail" aria-live="polite"></section>
+</div>
+<footer>
+<div><h2>How often it's right</h2><p id="acc"></p></div>
+<div><h2>What it misses</h2><p>It checks only buildings of at least 40 square meters that are on the Overture map. Many houses you can see here have no outline, above all in the southwest of Horseshoe Beach, so those houses are not counted at all. It doesn't grade partial damage.</p></div>
+<div><h2>What "gone" means</h2><p>The before photos are from August 31, 2023, the day after Hurricane Idalia. Some buildings may have been taken down before Helene, so this page doesn't say what caused a loss.</p></div>
+<div><h2>What isn't live</h2><p>This page replays one saved run. Claude started each step by hand, and your corrections stay in your browser.</p></div>
+<div><h2>Sources</h2><p>Photos: NOAA National Geodetic Survey, Emergency Response Imagery. Building outlines and roads: Overture Maps, including Microsoft data and © OpenStreetMap contributors.</p></div>
+</footer></div>
+
+<div id="v-storm-how" class="view" hidden><section class="how">
+<div><h1>Follow one house from the sky to the list</h1><p style="font-size:17px;margin-top:12px">This is a house on County Road 459 in Keaton Beach. The model's call on it didn't survive a second look, so it shows every step. The first four steps are the same as in the satellite search.</p></div>
+<div class="run"><div><b>390</b><span>buildings scored by the model</span></div><div><b>42</b><span>unsure, so Claude looked</span></div><div><b>24</b><span>calls changed</span></div><div><b>18</b><span>left for a person to visit</span></div></div>
+<ol class="steps">
+<!--STEPS-->
+</ol>
+<div><h2>What each part does, and what's still to come</h2><table class="jobs"><thead><tr><th>Part</th><th>Job</th><th>Today</th></tr></thead><tbody>
+<tr><th>NVIDIA GeoNeMo</th><td>Keeps every call, its evidence and its history, so the three roles can build on each other's work</td><td>Working. 435 records from this run</td></tr>
+<tr><th>Clay</th><td>Turns photos into numbers a damage model can score</td><td>Working, but run directly. GeoNeMo's own Clay add-on takes only satellite images so far</td></tr>
+<tr><th>Claude</th><td>Checks the unsure buildings and writes the briefs</td><td>Working, but each step was started by hand. Next is to have it run when new photos land</td></tr>
+<tr><th>NVIDIA cuGeo</th><td>Matches buildings to photos on a GPU</td><td>Working for the whole coast, about 724,000 buildings under the photos. Those damage results aren't ready to show. The two towns here used ordinary code</td></tr>
+<tr><th>This page</th><td>Shows the list, and lets people correct it</td><td>A replay of one saved run. Your corrections stay in your browser</td></tr>
+</tbody></table></div>
+<div class="next" style="margin-top:36px"><h2>See the same steps on a calmer question</h2><p>The satellite search starts with the same four steps, and runs them through GeoNeMo's own image pipeline.</p><p><a class="btn go" href="#search-how">See how satellite search works</a></p></div>
+</section></div>

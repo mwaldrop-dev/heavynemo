@@ -12,7 +12,7 @@ This is a prototype. Do not put real data in it.
 | Needs | Why |
 |---|---|
 | x86-64, Ubuntu 24.04, root | the programs were built there; Grace (ARM) machines need a build from source |
-| NVIDIA Ada, Hopper, Blackwell or newer, such as L40S, H100, H200 or RTX PRO 6000 | older GPUs, such as A100, are not covered by the build |
+| NVIDIA Ada, Hopper, Blackwell or newer, such as L4, L40S, H100, H200 or RTX PRO 6000 | older GPUs, such as A100, are not covered by the build |
 | Driver 580 or newer | cuGeo uses CUDA 13 |
 | 48 GB of memory, 30 GB of disk, internet access | 9.6 million buildings; a few packages are installed |
 
@@ -46,6 +46,17 @@ sudo ./demo.sh            # the older side-by-side page, port 8765
 To see the pages from your own computer, run `ssh -L 8765:localhost:8765 -L 8770:localhost:8770 USER@MACHINE` and open
 http://localhost:8770 or http://localhost:8765. Keep the port numbers the same on both sides; the page refuses others. Use one page
 at a time. `DEMO_PORT=8772` before `./image-demo.sh` picks another port for the image search.
+
+**Without GitHub,** for example from an internal GitLab: a git clone or pull does not include the kit. Copy the release's
+`heavydb-cugeo-kit.tar.gz.*` files to the machine, then run this in place of the plain `get-kit.sh`:
+
+```bash
+KIT_FILES=/path/to/those/files heavynemo/kit/get-kit.sh
+```
+
+**On an L4** (24 GB): not tried yet. It passes the setup check, and the kit would give cuGeo 11 GB there. Start with the 4 GB used for the
+laptop's times: `sudo CUGEO_GB=4 ./setup.sh`, and later `sudo CUGEO_GB=4 ./server.sh restart`. It has about half the laptop GPU's memory
+bandwidth, so expect it to be a little slower: we estimate 12 to 16 s to buffer all 9.6 million buildings and about 3 s to clip them.
 
 Bring back the `results` folder. `sudo ./server.sh stop` stops HeavyDB.
 

@@ -1,0 +1,324 @@
+{
+ "machine": "NVIDIA RTX 5000 Ada Laptop GPU 16 GB, Intel Core Ultra 7 165H (22 threads), WSL2 on Windows 11",
+ "date": "2026-12-28",
+ "gpu_memory_limit_gb": 8.8,
+ "note": "GPU runs of at most 105 s with 60 s pauses; other machines will differ",
+ "cugeo": {
+  "tiles": {
+   "upload": 0.012,
+   "compute": 0.008,
+   "download": 0.009,
+   "total_median": 0.029,
+   "runs": [
+    [
+     0.012,
+     0.009,
+     0.009
+    ],
+    [
+     0.014,
+     0.008,
+     0.008
+    ],
+    [
+     0.012,
+     0.008,
+     0.009
+    ]
+   ],
+   "pairs": 878508,
+   "first_full": [
+    0.018,
+    0.013,
+    0.012
+   ]
+  },
+  "roads": {
+   "upload": 0.063,
+   "compute": 3.819,
+   "download": 0.028,
+   "total_median": 3.909,
+   "runs": [
+    [
+     0.063,
+     3.819,
+     0.026
+    ],
+    [
+     0.064,
+     3.819,
+     0.028
+    ],
+    [
+     0.063,
+     3.812,
+     0.029
+    ]
+   ],
+   "pairs": 1786561,
+   "first_full": [
+    0.054,
+    3.828,
+    0.027
+   ]
+  },
+  "gpu": {
+   "gpu_seconds": 18.0,
+   "bursts": 1,
+   "max_c": 51.4,
+   "max_mib": 1430.0
+  }
+ },
+ "geos_all_cores": {
+  "tiles_load": 0.41380270199999813,
+  "roads_load": 1.2542030489999973,
+  "tiles": {
+   "processes": 18,
+   "runs": [
+    0.319,
+    0.32,
+    0.318
+   ],
+   "median": 0.319,
+   "pairs": 878508
+  },
+  "roads": {
+   "processes": 20,
+   "runs": [
+    4.529,
+    4.512,
+    4.556
+   ],
+   "median": 4.529,
+   "pairs": 1795733
+  }
+ },
+ "fetch_test": [
+  {
+   "flights": [
+    "20240927a",
+    "20240927b",
+    "20240928a",
+    "20240928b"
+   ],
+   "buildings": 40000,
+   "tiles": 513,
+   "seconds": 815.2,
+   "mb": 37671,
+   "threads": 40,
+   "failed": 0
+  },
+  {
+   "flights": [
+    "20240927a",
+    "20240927b",
+    "20240928a",
+    "20240928b"
+   ],
+   "buildings": 39404,
+   "tiles": 506,
+   "seconds": 232.3,
+   "mb": 9793,
+   "threads": 40,
+   "failed": 7,
+   "reader": "exact ranges",
+   "asked_mb": 9507,
+   "requests": 4005
+  },
+  {
+   "flights": [
+    "20240927a",
+    "20240927b",
+    "20240928a",
+    "20240928b"
+   ],
+   "buildings": 596,
+   "tiles": 7,
+   "seconds": 15.1,
+   "mb": 221,
+   "threads": 40,
+   "failed": 0,
+   "reader": "exact ranges",
+   "asked_mb": 214,
+   "requests": 66
+  }
+ ],
+ "score_test": [
+  {
+   "kind": "gpu",
+   "flights": [
+    "20240927a",
+    "20240927b",
+    "20240928a",
+    "20240928b"
+   ],
+   "squares": 40000,
+   "seconds_all": 411.6,
+   "seconds_resting": 120.7,
+   "seconds_model": 290.0,
+   "per_s": 138,
+   "batch": 128,
+   "gpu_seconds": 301.2,
+   "bursts": 3,
+   "max_c": 71.3,
+   "max_mib": 3738.0
+  },
+  {
+   "kind": "cpu",
+   "squares": 300,
+   "seconds": 103.3,
+   "per_s": 2.9,
+   "threads": 16,
+   "max_score_difference": 0.0002818107604980469,
+   "same_side": 300
+  }
+ ],
+ "coast_fetch": {
+  "whole": 600951,
+  "partial": 2687,
+  "touched_by_a_tile": 727311,
+  "rounds": {
+   "round 0": {
+    "tried": 603537,
+    "whole": 600264,
+    "joined": 17715
+   },
+   "round 1": {
+    "tried": 688,
+    "whole": 687,
+    "joined": 19
+   }
+  },
+  "seconds": 1885.7,
+  "received_mb": 85775,
+  "asked_mb": 83398,
+  "threads": 40,
+  "not_scored": 123673
+ },
+ "score_whole_coast": {
+  "squares": 603638,
+  "seconds_gpu_log_first_part": 4973,
+  "seconds_gpu_log_second_part": 2872,
+  "hardware": "RTX 5000 Ada Laptop 16 GB",
+  "memory_limit_gb": 8.8,
+  "date": "2026-12-28",
+  "includes": "60 s pauses after every 105 s and waiting for photos"
+ },
+ "score_last_part": {
+  "kind": "gpu, coast",
+  "squares": 225948,
+  "seconds_all": 2866.2,
+  "seconds_model": 1794.3,
+  "per_s": 126,
+  "batch": 128,
+  "gpu_seconds": 1845.4,
+  "bursts": 18,
+  "max_c": 73.3,
+  "max_mib": 3746.0
+ },
+ "needed_mb_by_flight": [
+  {
+   "flight": "20240927a",
+   "tiles": 144,
+   "buildings": 10886,
+   "blocks": 4560,
+   "MB": 2938.0
+  },
+  {
+   "flight": "20240927b",
+   "tiles": 207,
+   "buildings": 11967,
+   "blocks": 4142,
+   "MB": 3115.0
+  },
+  {
+   "flight": "20240928a",
+   "tiles": 68,
+   "buildings": 2559,
+   "blocks": 1303,
+   "MB": 862.0
+  },
+  {
+   "flight": "20240928b",
+   "tiles": 94,
+   "buildings": 14588,
+   "blocks": 4497,
+   "MB": 2226.0
+  },
+  {
+   "flight": "20240929a",
+   "tiles": 58,
+   "buildings": 3789,
+   "blocks": 1597,
+   "MB": 670.0
+  },
+  {
+   "flight": "20240929b",
+   "tiles": 139,
+   "buildings": 54856,
+   "blocks": 11227,
+   "MB": 6000.0
+  },
+  {
+   "flight": "20240930a",
+   "tiles": 174,
+   "buildings": 56679,
+   "blocks": 14149,
+   "MB": 8842.0
+  },
+  {
+   "flight": "20240930b",
+   "tiles": 149,
+   "buildings": 92315,
+   "blocks": 16730,
+   "MB": 9442.0
+  },
+  {
+   "flight": "20240930c",
+   "tiles": 115,
+   "buildings": 52849,
+   "blocks": 8924,
+   "MB": 5323.0
+  },
+  {
+   "flight": "20241001a",
+   "tiles": 45,
+   "buildings": 28836,
+   "blocks": 6235,
+   "MB": 2786.0
+  },
+  {
+   "flight": "20241002a",
+   "tiles": 419,
+   "buildings": 300333,
+   "blocks": 30143,
+   "MB": 19608.0
+  },
+  {
+   "flight": "20241002b",
+   "tiles": 118,
+   "buildings": 63033,
+   "blocks": 12446,
+   "MB": 7378.0
+  },
+  {
+   "flight": "20241002c",
+   "tiles": 284,
+   "buildings": 31623,
+   "blocks": 9794,
+   "MB": 6016.0
+  }
+ ],
+ "note_cpu_rate": "one thread count, 300 buildings",
+ "august_photos": {
+  "buildings": 6417,
+  "readable": 6335,
+  "seconds": 69,
+  "mb": 1752
+ },
+ "before_photos_2021_2023": {
+  "squares": 547,
+  "seconds": 74,
+  "mb": 1346
+ }
+}

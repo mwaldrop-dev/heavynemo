@@ -1,0 +1,140 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;750&display=block">
+<style>
+*{box-sizing:border-box;margin:0}body{width:1920px;height:1080px;overflow:hidden;background:#111312;color:#f2f2ef;font-family:Archivo;position:relative}
+.s,.s>.abs,.abs{position:absolute}.s{inset:0 0 150px 0;overflow:hidden;visibility:hidden}.s.full{bottom:0}
+iframe{border:0;width:1536px;height:744px;position:absolute;left:0;top:0;transform:scale(1.25);transform-origin:0 0}
+#cap{position:absolute;left:0;right:0;bottom:0;height:150px;background:#111312;border-top:3px solid #76b900;display:grid;grid-template-columns:270px 1fr;align-items:center;padding:0 60px;visibility:hidden}
+#kick{font-size:25px;font-weight:600;color:#9be31a}#kick small{display:block;color:#a9aeac;font-weight:500;font-size:21px;margin-top:4px}#line{font-size:41px;font-weight:600;line-height:1.16;text-wrap:balance}
+.fit{position:absolute;inset:0;background-size:cover;background-position:center}
+h1{font-size:112px;line-height:1.02;font-weight:750;letter-spacing:-.015em;text-wrap:balance}
+.sub{font-size:46px;line-height:1.3;color:#d5d8d6;text-wrap:balance}
+.q{position:absolute;bottom:0;left:0;right:0;padding:150px 60px 80px;background:linear-gradient(transparent,#0c0e0dee 60%);font-size:66px;font-weight:750;line-height:1.06;text-wrap:balance}
+.date{position:absolute;top:34px;background:#111312;padding:12px 24px;border-radius:8px;font-size:32px;font-weight:600}
+.fine{font-size:27px;color:#a9aeac;line-height:1.4}
+#cur{position:absolute;left:0;top:0;width:44px;visibility:hidden;z-index:9}
+.bar2{height:96px;border-radius:6px;position:absolute;left:0}
+.lane{position:absolute;width:336px;height:236px;border-radius:8px;overflow:hidden;background:#26302d}
+.lane svg{position:absolute;inset:0;width:100%;height:100%}
+.part{position:absolute;width:860px;border-top:4px solid #76b900;padding-top:18px}.part b{font-size:46px;font-weight:750;display:block}.part span{font-size:33px;color:#c9cdcb;line-height:1.3;display:block;margin-top:6px}
+.pr{position:absolute;width:560px;height:400px;border-radius:8px;overflow:hidden}.pr .fit{background-size:cover}.pr p{position:absolute;left:0;bottom:0;background:#111312dd;padding:8px 18px;font-size:28px;font-weight:600;border-top-right-radius:8px}
+#agents .role{position:absolute;top:36px;width:540px;height:350px;opacity:0}#agents .role b{font-size:42px;font-weight:750;display:block}#agents .role i{font-style:normal;font-size:27px;color:#a9aeac;display:block;margin:2px 0 16px}
+#agents .ph{position:absolute;top:112px;width:262px;height:232px;border-radius:8px;overflow:hidden;background-size:cover;background-position:center}#agents .ph p{position:absolute;left:0;bottom:0;background:#111312dd;padding:5px 12px;font-size:23px;font-weight:600}
+#agents .kb{position:absolute;left:60px;top:500px;width:1800px;height:404px;border:3px solid #76b900;border-radius:12px;background:#171b15}#agents .kb>b{position:absolute;left:37px;top:16px;font-size:34px;color:#9be31a}
+#agents .rec{position:absolute;top:80px;width:540px;height:298px;background:#262b28;border-radius:8px;padding:20px 24px;opacity:0}#agents .rec b{font-size:36px;font-weight:750;display:block;line-height:1.12}#agents .rec span{display:block;font-size:27px;line-height:1.32;color:#d5d8d6;margin-top:10px}#agents .rec em{font-style:normal;position:absolute;left:24px;bottom:18px;font-size:25px;font-weight:600;color:#9be31a}
+#agents svg.ar{position:absolute;left:0;top:392px;width:1920px;height:106px}
+#fade{position:absolute;inset:0;background:#111312;opacity:0;pointer-events:none;z-index:10}
+</style></head><body>
+<div class="s full" id="hook"><div class="abs" style="left:0;top:0;width:956px;height:1080px;overflow:hidden"><div class="fit" id="h1" style="background-image:url(page/img/hero-search.jpg)"></div><div class="q" id="hq1">Where are the quarries?</div></div><div class="abs" style="left:964px;top:0;width:956px;height:1080px;overflow:hidden"><div class="fit" id="h2" style="background-image:url(page/img/hero-damage.jpg)"></div><div class="q" id="hq2">Which streets need help first?</div></div></div>
+<div class="s full" id="title"><div class="abs" style="left:150px;top:330px;width:1500px"><h1>Two questions,<br>one toolkit</h1><div style="width:150px;height:10px;background:#76b900;margin:44px 0 40px"></div><p class="sub"><b style="color:#fff">GeoNeMo</b> is NVIDIA's open toolkit for AI agents that work with maps and imagery.</p></div></div>
+<div class="s" id="scene"><canvas id="cv" width="1920" height="930"></canvas></div>
+<div class="s" id="app1"><iframe id="f1"></iframe></div>
+<div class="s" id="race"><div class="abs" style="left:150px;top:90px"><p style="font-size:60px;font-weight:750">Draw 10 meters around 9.6 million buildings</p></div>
+<div class="abs" style="left:150px;top:235px;width:1620px"><p style="font-size:38px;font-weight:600;margin-bottom:16px">HeavyDB with <span style="color:#9be31a">cuGeo</span>, on the GPU</p><div style="position:relative;height:96px"><div class="bar2" id="b1" style="background:#76b900"></div><b id="n1" class="abs" style="font-size:64px;top:10px"></b></div>
+<p style="font-size:38px;font-weight:600;margin:50px 0 16px">HeavyDB alone, on the processor</p><div style="position:relative;height:96px"><div class="bar2" id="b2" style="background:#8b918e"></div><b id="n2" class="abs" style="font-size:64px;top:10px"></b></div></div>
+<p class="fine abs" style="left:150px;top:790px;width:1620px">One run each on a server with an RTX PRO 6000. The clocks run 10 times faster than real time.</p></div>
+<div class="s" id="wipe"><div class="fit" id="w1" style="background-size:1920px auto;background-image:url(page/img/kb-2023.jpg)"></div><div id="wclip" class="abs" style="top:0;bottom:0;right:0;overflow:hidden"><div class="abs" id="w2" style="top:0;right:0;width:1920px;height:930px;background-size:1920px auto;background-image:url(page/img/kb-2024.jpg)"></div></div><div id="wl" class="abs" style="top:0;bottom:0;width:6px;background:#fff"></div><p class="date" id="d1" style="left:40px">August 31, 2023</p><p class="date" id="d2" style="right:40px">September 28, 2024</p></div>
+<div class="s" id="app2"><iframe id="f2"></iframe></div>
+<div class="s" id="agents">
+<div class="role" id="r1" style="left:100px"><b>Finder</b><i>An image model scores the photos</i><div class="ph" style="left:0;background-image:url(page/img/how-after.jpg)"><p>After the storm</p></div><div class="abs" style="left:290px;top:120px;width:250px"><p style="font-size:76px;font-weight:750;line-height:1">34</p><p style="font-size:27px;line-height:1.3;color:#d5d8d6;margin-top:8px">out of 100 for "gone". Too close to be sure.</p></div></div>
+<div class="role" id="r2" style="left:690px"><b>Checker</b><i>Claude, without seeing the score</i><div class="ph" style="left:0;background-image:url(page/img/how-before.jpg)"><p>August 2023</p></div><div class="ph" style="left:278px;background-image:url(page/img/how-after.jpg)"><p>September 2024</p></div></div>
+<div class="role" id="r3" style="left:1280px"><b>Brief writer</b><i>Claude, working from the records</i><p style="font-size:33px;line-height:1.34;margin-top:18px">"Another 14 can't be called from the photos and need a visit, including a tilted house on County Road 459."</p></div>
+<svg class="ar" viewBox="0 392 1920 106"><defs><marker id="mk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9be31a"/></marker></defs></svg>
+<div class="kb"><b>GeoNeMo knowledge base</b>
+<div class="rec" id="k1" style="left:37px"><b>Standing</b><span>Score 34 of 100<br>Before and after photos attached</span><em id="old" style="color:#ffc35c">Replaced, but kept in the history</em></div>
+<div class="rec" id="k2" style="left:627px"><b>Can't be called from the photos</b><span>"The house is tilted and has shifted. Someone needs to look at it."</span><em>Replaces the finder's call</em></div>
+<div class="rec" id="k3" style="left:1217px"><b>Brief for Keaton Beach</b><span>Start on Ezell Beach Road, where 11 of 13 buildings look gone.</span><em>Lists the records it was built from</em></div></div></div>
+<div class="s" id="coast"></div>
+<div class="s" id="same"></div>
+<div class="s full" id="parts"><div class="abs" style="left:100px;top:90px;width:1720px"><h1 style="font-size:88px">Use the parts you need.<br>Bring your own database.</h1></div>
+<div class="part" style="left:100px;top:400px"><b>Image pipeline</b><span>Turned one satellite picture into 28,524 searchable squares, in under 4 minutes on a laptop.</span></div>
+<div class="part" style="left:1000px;top:400px;width:820px"><b>cuGeo</b><span>Does the map geometry on the GPU, called straight from SQL.</span></div>
+<div class="part" style="left:100px;top:680px"><b>Knowledge base</b><span>Lets agents build on each other's findings, with the evidence and history kept.</span></div>
+<div class="part" style="left:1000px;top:680px;width:820px"><b>Skills and tools for agents</b><span>Connect the agent you already use, such as Claude Code, Codex or Cursor.</span></div>
+<p class="fine abs" style="left:100px;top:960px;width:1720px">Connecting a database takes some integration work. We've done it with one, HeavyDB.</p></div>
+<div class="s full" id="end"><div class="abs" style="left:150px;top:140px;width:1620px"><h1>Explore the demo</h1><div style="width:150px;height:10px;background:#76b900;margin:36px 0"></div><p class="sub">Pick a question, step through every match,<br>and follow one house from the photo to the list.</p><p class="sub" style="margin-top:34px;color:#fff;font-weight:600;font-size:40px">github.com/NVIDIA/GeoNeMo &nbsp;&nbsp;&nbsp; github.com/NVIDIA/cuGeo</p>
+<p class="fine" style="margin-top:88px;font-size:26px">Both examples replay saved runs. Independent prototype. Not made or endorsed by NVIDIA. HeavyDB, cuGeo and GeoNeMo are NVIDIA open-source projects. cuGeo functions in HeavyDB build on public pull request 1115 by mflaxman10, with local changes. Image model: Clay v1.5, Apache 2.0.<br>Contains modified Copernicus Sentinel data 2026. Aerial photos: NOAA National Geodetic Survey. Buildings, roads and land use: © OpenStreetMap contributors, Overture Maps Foundation, Microsoft, Esri Community Maps contributors (ODbL, CC BY 4.0).</p></div></div>
+<div id="cap"><p id="kick"></p><p id="line"></p></div>
+<svg id="cur" viewBox="0 0 24 30"><path d="M2 1v23l6-5 4 9 4-2-4-9h8z" fill="#fff" stroke="#000" stroke-width="1.6"/></svg><div id="fade"></div>
+<script>
+const $=i=>document.getElementById(i),cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ez=x=>{x=cl(x);return x*x*(3-2*x)},mix=(a,b,k)=>a+(b-a)*k;
+const A='Satellite search',B='Storm damage';
+// [scene, seconds, kicker, [[start, caption]...]]
+const SC=[
+['hook',6],['title',5.5],
+['scene',6.5,A,[[0,'One satellite picture of the New York area, cut into 28,524 squares.']]],
+['app1',29,A,[[0,'A planner asks: where are the quarries?'],[4.5,'Back come the 25 places that look most like ten known quarries.'],[10,'Each one has a picture and a count of the buildings nearby.'],[17,'By eye, 21 of the 25 are quarries. It\'s a list to check, not a verdict.'],[22,'The same search finds golf courses, farmland and industry.']]],
+['race',10,A,[[0,'cuGeo, a part of the toolkit, does the map geometry on the GPU.'],[6,'It finished in 5.9 seconds. Without it, the same database took 47.2.']]],
+['wipe',8,B,[[0,'After Hurricane Helene, the question changes: which streets need help first?']]],
+['app2',18,B,[[0,'Every mapped building in town is checked. Red means it looks gone.'],[6,'Streets are ranked by how many buildings look gone.'],[12,'This house has tilted. The image model wasn\'t sure about it, so an AI agent took a second look.']]],
+['agents',32,'How agents use GeoNeMo',[[0,'The agents share what they find through GeoNeMo\'s knowledge base.'],[4,'The finder files a record for every building, with its call, its score and links to the photos.'],[10.5,'Claude picks up the unsure ones and looks at both photos. This house has tilted and shifted.'],[17,'So it files a new call, with the reason. GeoNeMo keeps the old one too.'],[23,'Then Claude writes the brief from those records, and lists which ones it used.'],[28,'Anyone can trace the advice back to the records and their photos.']]],
+['coast',14,B,[[0,'Then a laptop GPU checked 603,638 coastal buildings in 2 hours 11 minutes. We estimate 58 hours without it.'],[7,'By eye, 271 structures in Florida\'s Big Bend stood in August and were gone, wrecked or moved after Helene.']]],
+['same',8.5,'How it works',[[0,'Both work the same way: turn places into numbers, then compare them with known examples.']]],
+['parts',8.5],['end',10]];
+let T0=0;const ST=SC.map(s=>{const o={n:s[0],a:T0,d:s[1],k:s[2],c:s[3]};T0+=s[1];return o});window.TOTAL=T0;window.STARTS=ST;
+const load=s=>new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=()=>j(s);i.src=s});
+const COAST=[['Dekle Beach','Aug 8','Sept 28'],['South of Keaton Beach','Aug 8','Sept 28'],['Steinhatchee','Aug 8','Sept 28'],['Steinhatchee','Aug 8','Sept 28'],['Suwannee','Aug 7','Oct 2'],['North of Keaton Beach','Aug 8','Sept 28']];
+let scene,w1,w2,qd,sd;
+window.ready=(async()=>{
+ await Promise.all(['400','500','600','750'].map(w=>document.fonts.load(w+' 40px Archivo')));
+ const im=['hero-search','hero-damage','kb-2023','kb-2024','s-small','how-tile','s-quarry-examples',...COAST.flatMap((_,i)=>['coast-'+(i+1)+'a','coast-'+(i+1)+'b'])];
+ scene=await load('page/img/s-scene.jpg');await Promise.all(im.map(x=>load(`page/img/${x}.jpg`)));await load('page/img/s-numbers.png');await load('page/img/how-numbers.png');await load('page/img/how-before.jpg');await load('page/img/how-after.jpg');
+ qd=await(await fetch('page/search.json')).json();sd=await(await fetch('page/storm.json')).json();
+ $('coast').innerHTML=COAST.map((c,i)=>`<div class="pr" style="left:${100+i%3*580}px;top:${46+(i/3|0)*428}px"><div class="fit" style="background-image:url(page/img/coast-${i+1}a.jpg)"></div><div class="fit af" style="background-image:url(page/img/coast-${i+1}b.jpg)"></div><p></p></div>`).join('');
+ const pic=(f,x='')=>`<div class="fit" style="background-image:url(page/img/${f});${x}"></div>`,sq=(y,g)=>`<svg viewBox="64 74 256 180" preserveAspectRatio="xMidYMid slice"><image href="page/img/${y}" width="384" height="384"/>${g}</svg>`;
+ const box='<rect x="128" y="100" width="128" height="128" fill="none" stroke="#35d6ff" stroke-width="4"/>';
+ const L=[['A picture',pic('s-small.jpg'),pic('how-tile.jpg','background-size:190%;background-position:72% 10%')],['Cut into places',sq('s-quarry-02.jpg',box),'<svg viewBox="0 6 40 28" preserveAspectRatio="xMidYMid slice"><image href="page/img/how-after.jpg" width="40" height="40"/><path d="M25.9 24.8V15.1H14.1L14.2 24.9Z" fill="none" stroke="#35d6ff" stroke-width=".7"/></svg>'],['1,024 numbers each',pic('s-numbers.png','image-rendering:pixelated;background-size:auto 100%'),pic('how-numbers.png','image-rendering:pixelated;background-size:auto 100%')],['Compared',pic('s-quarry-examples.jpg','background-size:auto 100%;background-position:11% 0'),'<div style="padding:52px 30px"><b style="font-size:58px">34 of 100</b><p style="font-size:29px;margin-top:10px">Too close to call</p></div>'],['An answer','<svg viewBox="48 62 288 202" preserveAspectRatio="xMidYMid slice"><image href="page/img/s-quarry-01.jpg" y="-36" width="384" height="384"/><rect x="78" y="42" width="228" height="228" rx="50" fill="#76b90044" stroke="#9be31a" stroke-width="4"/><rect x="128" y="92" width="128" height="128" fill="none" stroke="#35d6ff" stroke-width="4"/></svg>','<div style="padding:40px 28px"><p style="font-size:27px;color:#a9aeac;text-decoration:line-through">Model: standing</p><b style="font-size:36px;line-height:1.15;display:block;margin-top:12px">Agent: needs a visit</b></div>']];
+ $('same').innerHTML=L.map((l,i)=>`<div class="co abs" style="left:${60+i*366}px;top:0"><p class="abs" style="top:52px;width:336px;font-size:33px;font-weight:750;white-space:nowrap">${l[0]}</p><div class="lane" style="top:140px">${l[1]}</div><div class="lane" style="top:510px">${l[2]}</div></div>`).join('')+`<p class="abs fine" style="left:60px;top:386px">${A}: a square of ground</p><p class="abs fine" style="left:60px;top:756px">${B}: a building</p>`;
+ const open=(f,h)=>new Promise(r=>{f.onload=r;f.src='page/index.html'+h});
+ await open($('f1'),'#search');await open($('f2'),'#storm');
+ for(const f of['f1','f2']){const d=$(f).contentDocument,s=d.createElement('style');s.textContent='*{transition:none!important;scrollbar-width:none!important}footer,.coast,.top,.head{display:none!important}.work{height:744px!important}#log code{display:none}';d.head.append(s);await $(f).contentWindow.document.fonts.ready}
+ for(let i=0;i<100&&!($('f1').contentDocument.querySelector('.hit')&&$('f2').contentDocument.querySelector('polygon.on'));i++)await new Promise(r=>setTimeout(r,100));
+ // fetch every picture the replay will show
+ await Promise.all(qd.questions.flatMap(q=>q.m.map((_,i)=>load(`page/img/s-${q.key}-${String(i+1).padStart(2,'0')}.jpg`))));for(let i=0;i<14;i++)await load(`page/img/kb-p${String(i).padStart(2,'0')}.jpg`);
+ return TOTAL})();
+const op=(e,v)=>e.style.opacity=cl(v);
+let cur=null;const cursor=(x,y,down)=>{cur=[x,y,down]};
+const path=(t,P)=>{if(t<P[0][0]||t>P.at(-1)[0]+.7)return;let i=P.findIndex(p=>p[0]>t);if(i<0)i=P.length;const a=P[i-1],b=P[i]||a,k=b===a?0:ez((t-a[0])/(b[0]-a[0]));cursor(mix(a[1],b[1],k),mix(a[2],b[2],k),P.some(p=>p[3]&&t>=p[0]&&t<p[0]+.18))};
+const mid=(f,sel,i=0)=>{const r=$(f).contentDocument.querySelectorAll(sel)[i].getBoundingClientRect();return[(r.x+r.width/2)*1.25,(r.y+r.height/2)*1.25]};
+const cam=(K,t)=>{let i=K.findIndex(k=>k[0]>t);if(i<0)return K.at(-1).slice(1);if(!i)return K[0].slice(1);const a=K[i-1],b=K[i],k=ez((t-a[0])/(b[0]-a[0])),z=a[3]*Math.pow(b[3]/a[3],k),u=Math.abs(a[3]-b[3])<1?k:(z-a[3])/(b[3]-a[3]);return[mix(a[1],b[1],u),mix(a[2],b[2],u),z]};
+const view=(svg,[x,y,w])=>{const r=svg.getBoundingClientRect(),h=w*r.height/r.width;svg.setAttribute('viewBox',`${x-w/2} ${y-h/2} ${w} ${h}`)};
+let s1='',s2='';
+const F={
+hook(t){$('h1').style.transform=`scale(${1.02+t*.012})`;$('h2').style.transform=`scale(${1.02+t*.012})`;op($('hq1'),(t-.4)*2);op($('hq2'),(t-2.2)*2);$('h2').style.filter=`brightness(${mix(.35,1,ez((t-1.8)/.8))})`},
+title(){},
+scene(t){const c=$('cv').getContext('2d'),S=3660,w=mix(700,3000,ez(t/6)),h=w*930/1920,cx=mix(1250,1830,ez(t/6)),cy=mix(2060,1830,ez(t/6)),k=1920/w;c.fillStyle='#111312';c.fillRect(0,0,1920,930);c.imageSmoothingQuality='high';c.drawImage(scene,(-(cx-w/2))*k,(-(cy-h/2))*k,S*k,S*k);
+ const g=ez((t-.8)/2.6),st=64/3;c.strokeStyle=`rgba(155,227,26,${mix(.85,.34,ez((t-2)/3))})`;c.lineWidth=1.2;c.beginPath();const x0=cx-w/2,y0=cy-h/2,far=g*(w+h);for(let i=0;i<=S/st;i++){const p=i*st;if(p>x0&&p<x0+w){const X=(p-x0)*k,len=cl((far-(p-x0))/h)*930;if(len>0){c.moveTo(X,cl((0-y0)*k,0,930));c.lineTo(X,Math.min(len,(S-y0)*k))}}if(p>y0&&p<y0+h){const Y=(p-y0)*k,len=cl((far-(p-y0))/w)*1920;if(len>0){c.moveTo(cl((0-x0)*k,0,1920),Y);c.lineTo(Math.min(len,(S-x0)*k),Y)}}}c.stroke()},
+app1(t){const d=$('f1').contentDocument,svg=d.getElementById('s-svg'),ask=n=>[...d.querySelectorAll('#s-qs button')][n].click(),M=qd.questions.find(q=>q.key==='quarry').m,W=[5490,5490,15600];
+ const st=t<11?['0',0]:t<13?['0',1]:t<22.8?['0',2]:t<24.8?['1',0]:t<26.8?['2',0]:['3',0],id=st.join();
+ if(s1!==id){ask(+st[0]);for(let i=0;i<st[1];i++)[...d.querySelectorAll('#s-detail button')].find(b=>b.textContent==='Next match').click();s1=id}
+ const at=(i,w=1500)=>[M[i][1]+64,Math.min(M[i][0]+64,10980-w*.33),w];
+ view(svg,cam([[0,...W],[9,...W],[10.6,...at(0)],[11.2,...at(0)],[12.4,...at(1)],[13.2,...at(1)],[14.4,...at(2)],[16.4,...at(2)],[18.2,...W],[30,...W]],t));
+ if(t<2.8)d.querySelector('#s-qs button').setAttribute('aria-pressed','false');else if(t<22.8)d.querySelector('#s-qs button').setAttribute('aria-pressed','true');const n=t<22?(t-3.4)/2.4*25:99,hs=[...svg.querySelectorAll('.hit')];hs.forEach(h=>h.style.opacity=cl(n-h.dataset.i));[...d.querySelectorAll('#s-shots button')].forEach((b,i)=>b.style.opacity=cl(n-i));
+ for(const x of['s-detail','s-ln','s-lh'])d.getElementById(x).style.opacity=cl((t-3.2)*2);
+ const q=i=>mid('f1','#s-qs button',i),nx=[mid('f1','#s-detail .acts button')[0],cl(mid('f1','#s-detail .acts button')[1],0,900)];
+ path(t,[[1.2,900,600],[2.8,...q(0),1],[4,...q(0)]]);path(t,[[9.6,1500,760],[10.8,...nx,1],[12.9,...nx,1],[14,...nx]]);path(t,[[21.6,700,600],[22.7,...q(1),1],[23.6,...q(1)],[24.7,...q(2),1],[25.6,...q(2)],[26.7,...q(3),1],[27.6,...q(3)]])},
+race(t){const r=(t-1)*10,L=1380/47.2,a=cl(r,0,5.9),b=cl(r,0,47.2);$('b1').style.width=a*L+'px';$('b2').style.width=b*L+'px';$('n1').textContent=a.toFixed(1)+' s';$('n2').textContent=b.toFixed(1)+' s';$('n1').style.left=a*L+22+'px';$('n2').style.left=b*L+22+'px'},
+wipe(t){const x=mix(1920,0,ez((t-2.2)/3.4)),z=1920/mix(1060,960,t/8),X0=-(600-960/z)*z,y=-(2480-465/z)*z;$('wclip').style.width=1920-x+'px';$('wl').style.left=x-3+'px';for(const i of['w1','w2']){$(i).style.backgroundSize=2432.4*z+'px auto';$(i).style.backgroundPosition=`${X0}px ${y}px`};op($('d1'),(x-300)/200);op($('d2'),(1500-x)/200)},
+app2(t){const d=$('f2').contentDocument,svg=d.getElementById('svg'),T=sd.towns[0],st=t<7.4?'a':t<13?'b':'c';
+ if(s2!==st){const road=()=>[...d.querySelectorAll('#roads button')];d.getElementById('fit').click();if(st==='a'){const w=T.b.reduce((m,b,i,a)=>b[3]>a[m][3]?i:m,0);svg.querySelector(`[data-i="${w}"]`)?.dispatchEvent(new MouseEvent('click',{bubbles:true}))}if(st==='b')road().find(b=>b.textContent.includes('Ezell')).click();if(st==='c')svg.querySelector('[data-i="156"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));s2=st}
+ const W=[T.w/2,T.h/2-150,5000],e=T.b.filter(b=>b[2]==='Ezell Beach Road'),mx=e.reduce((a,b)=>a+b[0],0)/e.length,my=e.reduce((a,b)=>a+b[1],0)/e.length,H=T.b[156];
+ view(svg,cam([[0,...W],[1,W[0],W[1],5000],[5.5,W[0],W[1]+250,3300],[7.2,W[0],W[1]+250,3300],[9,mx,my,620],[12.6,mx,my,600],[14.4,H[0],H[1],300],[25,H[0],H[1],250]],t));
+ const y=t<6?(t-.6)/3.4*T.h:1e9;[...svg.querySelectorAll('polygon')].forEach(p=>{const b=T.b[p.dataset.i];p.style.opacity=b[1]<y?(p.classList.contains('dim')?.35:1):0});
+ const r=mid('f2','#roads button',0);path(t,[[5.6,900,520],[7.1,r[0],r[1],1],[8.4,r[0],r[1]]]);
+ const log=d.getElementById('log'),k=t>13.6?ez((t-13.6)*2):0;log.style.outline=k?`${3}px solid rgba(155,227,26,${k*.95})`:'none';log.style.outlineOffset='3px';log.style.fontSize='17px';log.style.borderRadius='4px';
+ if(t>19){const b=mid('f2','#detail .acts button',0);path(t,[[19.6,1400,760],[21.2,...b],[24.4,...b]])}},
+agents(t){const v=(e,a)=>op($(e),(t-a)*2.2);v('r1',.4);v('r2',1.1);v('r3',1.8);for(const[e,a]of[['r1',4],['r2',10.5],['r3',23]])for(const c of $(e).children)if(!/^[BI]$/.test(c.tagName))op(c,(t-a)*2.2);v('k1',7);v('k2',17.8);v('k3',25);v('old',19.6);
+ const A=[[370,1,6.4],[850,0,10.8],[1070,1,17.2],[1440,0,23.2],[1660,1,24.6]];
+ document.querySelector('#agents svg.ar').querySelectorAll('g').forEach(g=>g.remove());let h='';for(const[x,dn,a]of A){const k=ez((t-a)/.6);if(k<=.02)continue;const y0=dn?404:492,y1=mix(y0,dn?492:404,k);h+=`<g><line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" stroke="#9be31a" stroke-width="6" marker-end="url(#mk)"/><text x="${x+20}" y="458" fill="#d5d8d6" font-size="27" font-weight="600" font-family="Archivo" opacity="${k}">${dn?'files':'reads'}</text></g>`}
+ document.querySelector('#agents svg.ar').insertAdjacentHTML('beforeend',h);
+ $('k1').style.background=t>7&&t<10?'#33402a':'#262b28';$('k1').style.outline=t>28?'3px solid #9be31a':'none';$('k2').style.outline=t>28?'3px solid #9be31a':'none'},
+coast(t){[...document.querySelectorAll('.pr')].forEach((p,i)=>{op(p,(t-i*.15)*2.5);const k=ez((t-1.8-i*.55)/.8);p.querySelector('.af').style.opacity=k;const c=COAST[i];p.lastChild.textContent=`${c[0]}, ${k<.5?c[1]:c[2]}, 2024`})},
+same(t){[...document.querySelectorAll('.co')].forEach((c,i)=>op(c,(t-.2-i*.85)*2))},
+parts(t){[...document.querySelectorAll('.part')].forEach((c,i)=>op(c,(t-.6-i*.6)*2))},
+end(){}};
+window.seek=t=>{const i=Math.max(0,ST.findLastIndex(s=>s.a<=t+1e-6)),s=ST[i],u=t-s.a;cur=null;
+ for(const x of ST)$(x.n).style.visibility=x===s?'visible':'hidden';F[s.n](u);
+ $('cap').style.visibility=s.c?'visible':'hidden';if(s.c){const j=s.c.findLastIndex(c=>c[0]<=u+1e-6),c=s.c[j];$('kick').innerHTML=s.k+(s.n.startsWith('app')||s.n==='agents'?(s.n==='agents'?'<small>Replay. Each step was started by hand</small>':'<small>Replay of a saved run</small>'):'');$('line').textContent=c[1];op($('line'),Math.min((u-c[0])*5+.05,j<s.c.length-1?(s.c[j+1][0]-u)*6:1))}
+ const c=$('cur');c.style.visibility=cur?'visible':'hidden';if(cur)c.style.transform=`translate(${cur[0]}px,${cur[1]}px) scale(${cur[2]?.82:1})`;
+ op($('fade'),Math.max(i?1-u/.3:1-u/.5,1-(s.d-u)/(i===ST.length-1?.8:.25)));return s.n};
+</script></body></html>

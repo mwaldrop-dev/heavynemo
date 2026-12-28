@@ -1,6 +1,6 @@
 # Status, decisions and open points
 
-Last updated 2026-12-27.
+Last updated 2026-12-28.
 
 ## Done
 
@@ -10,6 +10,8 @@ Last updated 2026-12-27.
 - A captioned video of 4 min 21 s, with the RTX PRO 6000 speed test added on 2026-12-27. The owner has not said yet whether it is final.
 - The kit, with the current demo. All its checks pass in a separate copy on the laptop.
 - First run on an RTX PRO 6000, on AWS (2026-12-27): the benchmark, the batch test and the page's speed test. The owner reports that `check.sh` said OK throughout. See `RESULTS.md`.
+
+- Hurricane damage demo for two Florida towns, and a page that joins it with the satellite search (2026-12-28). It includes a checked list of 271 structures gone in the Big Bend area; see `../hurricane/README.md`.
 
 ## Decisions and why
 
@@ -31,6 +33,10 @@ Last updated 2026-12-27.
 - cuGeo's C++ tests.
 - Any area other than New York, so nothing yet that needs the bigger card's memory.
 - The agent tools with a real agent. They passed with an MCP client.
+
+## On hold
+
+Moving the project to another git server, for other agents to use. The owner put it on hold on 2026-12-28. The kit can already be set up without GitHub (`kit/README.md`).
 
 ## Open
 
