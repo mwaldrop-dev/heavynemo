@@ -27,3 +27,11 @@ immerse-web.conf
 
 __pycache__/
 *.pyc
+
+# Live hurricane demo: exact places of single buildings, and large files
+/hurricane-live/video-capture/
+/hurricane-live/video-capture.zip
+/hurricane-live/shots/
+/hurricane-live/work/
+/hurricane-live/ref/
+/hurricane-live/hurricane-live-reference.zip

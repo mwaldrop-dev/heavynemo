@@ -106,6 +106,18 @@ Most differences are buildings that are badly damaged or shifted a few meters, w
 - GPU safety: the start is refused above 600 MiB already in use. The coast run's watcher ends the GPU program above 8.8 GB (all programs) or 85 C, and at a new driver error in Windows' logs, which it reads after each run. A stop leaves `/opt/hurricane-live/coast/GPU_STOP.txt`, and the demo won't start until someone has read and removed it. It rests 60 s after about 105 s of GPU work, and keeps Windows awake while it runs.
 - The page asks Google Fonts for its typeface and falls back to Arial without internet. Everything else is local, except the Claude calls, which send the pictures, or the counts and street names, to Claude.
 
+## What another machine needs
+
+This demo has only run on the laptop dellGPU. A fresh copy of the repository is not enough. It also needs:
+
+- **The storm photos and map data**, in `/opt/coast-damage`. The steps in `../hurricane/coast/run.sh` fetch them from NOAA and Overture: `tiles`, `maps`, `geometry`, `towns`, `plan`, `photos`, `results`, then `august`, with `COAST_DATA` set to that folder. The whole run downloads about 90 GB and needs about 45 GB of disk. Filling this demo from a fresh run has not been tried. The demo also expects the Python environment in `/opt/coast-damage/venv`; `../hurricane/coast/setup.sh` makes one in its own folder.
+- **The label files**, in `coast-damage/handoff/labels/`. They are held back while the repository is public. `prepare.py` reads them, and so do some of the steps above, `august` among them.
+- **The coast scripts and scorers where the demo looks for them:** copy `hurricane/coast/scripts/` and `hurricane/coast/scorers/` to `coast-damage/handoff/`. `coast-damage/scripts/coast.py`, which watches the GPU, is in the repository at its place.
+- **GeoNeMo with its own Postgres**, in `/opt/geonemo-trial`. `../image-search/agent-trial/geonemo/setup.sh` installs both. It expects a copy of GeoNeMo's source in `/opt/geonemo-search/src/GeoNeMo`, and `uv` and `micromamba` in `/opt/cugeo/tools/bin` or on the path.
+- **The Clay model** (`clay-v1.5.ckpt`, 5.2 GB), in the Hugging Face cache folder named in `live.sh`.
+- **Claude's command line, signed in,** for the checks and the brief. The scoring and the records work without it.
+- **Windows with WSL (`Ubuntu-24.04`).** The start scripts are written for that. A Linux server, such as one with an L4, needs changes to how the demo is started, where it finds `nvidia-smi` and Claude, and the GPU limits in `live.sh`.
+
 ## Files
 
 | File | What |
