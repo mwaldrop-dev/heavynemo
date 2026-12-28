@@ -25,7 +25,7 @@ take more than 10 minutes, once. HeavyDB's smaller GPU parts are compiled on fir
 
 ## Run it
 
-The kit is in the Releases of the project's private GitHub repository, in parts. On the new machine:
+The kit is in the Releases of the project's GitHub repository, in parts. On the new machine:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y gh
