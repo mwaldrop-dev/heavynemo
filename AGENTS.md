@@ -79,7 +79,7 @@ Check your work with the scripts that exist: `kit/check.sh`, `kit/check.sh image
 
 - **Do not contact the author of pull request 1115, or post or push to HeavyDB's, cuGeo's or GeoNeMo's repositories,** without asking Mike. More testing
   comes first. cuGeo takes issues, not outside code.
-- **Keep this repository private,** and do not share its files or the video. Sharing is Mike's step.
+- **This repository is public** (Mike's choice, 2026-12-28), so never commit anything private. Do not send its files or the video to anyone. Sharing is Mike's step.
 - **Bridges stay out of the demo.** Records of bridges were added once and removed because they confused the story.
 - **Results of the land use questions are "leads to check".** Never "unpermitted", "violations" or "overdue".
 - **Name companies only as data or software credits,** or in the one line on the page that is attributed to NVIDIA's public December 2026 posts.
