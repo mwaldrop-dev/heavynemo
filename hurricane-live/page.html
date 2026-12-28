@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Live hurricane check</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;750&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111312);--ink:light-dark(#141414,#f2f2ef);--mut:light-dark(#5b5f5e,#a9aeac);--line:light-dark(#d9dcda,#333836);--sel:light-dark(#fdeceb,#3a1a18);--red:light-dark(#c81e14,#ff6a5c);--amb:light-dark(#8a5700,#ffb020);--nv:#76b900;--band:light-dark(#eef0ed,#1c1f1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,Arial,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 14px;cursor:pointer}
+button:focus-visible,summary:focus-visible,a:focus-visible,g[tabindex]:focus-visible{outline:3px solid #2f7bff;outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between;padding:18px 20px 14px;border-bottom:3px solid var(--ink)}
+h1{font-size:clamp(26px,3.2vw,38px);line-height:1.05;font-weight:750;margin:0;letter-spacing:-.01em;text-wrap:balance}
+header p{margin:6px 0 0;color:var(--mut);max-width:none;text-wrap:pretty}
+h2{font-size:18px;margin:0 0 4px;font-weight:750}
+.note{color:var(--mut);font-size:14px;margin:0 0 12px}
+mark{background:var(--nv);color:#000;padding:0 5px;border-radius:3px;font-weight:600}
+#say{padding:10px 20px;border-bottom:1px solid var(--line);background:var(--band)}#say.bad{background:var(--sel);color:var(--ink)}
+#test{padding:10px 20px;background:#ffb020;color:#000;font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr) minmax(0,340px)}
+main>section{padding:16px 20px}
+#left{border-right:1px solid var(--line)}#detail{border-left:1px solid var(--line);overflow:auto}
+#towns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}
+#towns button{text-align:start;line-height:1.2;padding:7px 10px}#towns small{display:block;font-size:13px;color:var(--mut)}#towns button[aria-pressed=true] small{color:inherit}
+#go{width:100%;background:var(--nv);color:#000;border-color:var(--nv);font-weight:750;font-size:18px;min-height:50px}
+#where{margin:8px 0 0}#steps li:last-child{border-bottom:1px solid var(--line)}
+#steps{list-style:none;margin:12px 0 0;padding:0}#steps li{border-top:1px solid var(--line);padding:8px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px}
+#steps h3{font-size:16px;margin:0;font-weight:750}#steps b{font-weight:750;font-variant-numeric:tabular-nums;text-align:end}#steps p{grid-column:1/-1;margin:2px 0 0;font-size:14px;color:var(--mut)}#steps p.out{color:var(--ink);font-variant-numeric:tabular-nums}
+#steps i{grid-column:1/-1;display:block;height:5px;border-radius:3px;background:var(--line);margin:6px 0 2px;overflow:hidden}#steps i::after{content:"";display:block;height:100%;width:var(--w,0%);background:var(--ink)}#steps .nv i::after{background:var(--nv)}
+#map{position:relative;padding:0!important;background:#1b2422;min-height:420px}
+#svg{display:block;width:100%;height:100%;touch-action:none;cursor:grab;position:absolute;inset:0}
+#svg path{fill:none;stroke:#87938f;stroke-width:1.2;vector-effect:non-scaling-stroke}
+#svg polygon{vector-effect:non-scaling-stroke;fill:none;stroke:#ffffff55;stroke-width:1}
+#svg g.b{cursor:pointer;outline:none}#svg circle{fill:transparent;stroke:none}
+#svg .no polygon{stroke:#fff;stroke-width:1.5}#svg .no circle{fill:#f2f2ef;stroke:#1b2422}
+#svg .gone polygon{stroke:#ff3b2f;stroke-width:2.5;fill:#ff3b2f44}#svg .gone circle{fill:#ff3b2f;stroke:#fff}
+#svg .unclear polygon,#svg .open polygon{stroke:#ffb020;stroke-width:2.5;stroke-dasharray:4 3;fill:#ffb02033}#svg .unclear circle,#svg .open circle{fill:#ffb020;stroke:#111}
+#svg .on polygon{stroke:#35d6ff;stroke-width:4;stroke-dasharray:none}#svg .on circle{stroke:#35d6ff;stroke-width:5}#svg .busy circle{stroke:#35d6ff}
+#svg circle{stroke-width:1.5;vector-effect:non-scaling-stroke}#svg.near circle{display:none}#svg g.b:focus-visible polygon{stroke:#2f7bff;stroke-width:5}
+.bar{position:absolute;display:flex;flex-wrap:wrap;gap:8px;left:12px;right:12px;top:12px;pointer-events:none}.bar>*{pointer-events:auto;background:var(--bg)}.bar span{flex:1;background:none;pointer-events:none}
+.key{position:absolute;left:12px;bottom:12px;right:12px;width:fit-content;background:var(--bg);border-radius:6px;padding:6px 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 16px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:#f2f2ef;border:1px solid #777}.key .g{background:#ff3b2f}.key .u{background:#ffb020}.key .w{background:none;border:1px solid var(--mut);border-radius:0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 12px}
+figure{margin:0}figcaption{font-size:14px;color:var(--mut);margin-top:3px}
+.ph{display:block;width:100%;aspect-ratio:1;border-radius:4px;background:#26302d}
+.call{font-size:26px;font-weight:750;line-height:1.1;margin:0}.call.gone{color:var(--red)}.call.unclear,.call.open{color:var(--amb)}
+#log{list-style:none;margin:0;padding:0;font-size:15px}#log>li{border-top:1px solid var(--line);padding:8px 0}#log code{display:block;font:12px/1.4 ui-monospace,Consolas,monospace;color:var(--mut);overflow-wrap:anywhere}#log a{color:inherit}#log ul{margin:4px 0;padding-left:18px;color:var(--mut);font-size:14px}
+#log .gone_by{color:var(--mut)}summary{cursor:pointer;min-height:32px;padding:4px 0}
+.wide{border-top:3px solid var(--ink);padding:22px 20px}.wide h2,.top h2{font-size:clamp(22px,2.4vw,28px);line-height:1.15;margin:0 0 6px}.wide>p{max-width:78ch;margin:0 0 14px}
+#checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:22px 20px;list-style:none;padding:0;margin:0}#checks button{all:unset;cursor:pointer;display:block;width:100%}#checks button:focus-visible{outline:3px solid #2f7bff;outline-offset:3px}
+#checks .pair{margin:0 0 6px;gap:3px}#checks .pair figcaption{font-size:13px}#checks b{display:block}#checks .gone{color:var(--red)}#checks .unclear,#checks .open{color:var(--amb)}#checks span{font-size:15px}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px 48px}
+blockquote{margin:0;font-size:19px;line-height:1.45;border-block:1px solid var(--line);padding:14px 0}
+#roads{list-style:none;margin:0;padding:0}#roads li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 10px;border-top:1px solid var(--line);padding:7px 0;align-items:center}#roads b{font-size:26px;line-height:1;color:var(--red);font-weight:750;grid-row:span 2;text-align:end}#roads small{color:var(--mut);font-size:14px}
+footer{border-top:3px solid var(--ink);padding:22px 20px 36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:20px 36px;font-size:15px}footer p{margin:4px 0 0;max-width:62ch}
+@media(min-width:1080px){main{min-height:max(640px,calc(100vh - 165px))}#detail{height:0;min-height:100%}}
+@media(max-width:1079px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#map{grid-column:1/-1;height:min(62vh,560px)}#left{display:contents}#pick,#prog{grid-column:1/-1;padding:16px 20px}#pick{order:-2}#map{order:-1}#detail{grid-column:1/-1;border:0;border-top:1px solid var(--line)}}
+@media(max-width:640px){main{grid-template-columns:minmax(0,1fr)}.two{grid-template-columns:minmax(0,1fr)}main>section,header,footer,.wide,#say,#test,#pick,#prog{padding-inline:16px}.key{font-size:13px}}
+</style></head><body>
+<header><div><h1>Which buildings stood in August and are gone after Helene?</h1>
+<p id="intro"></p></div></header>
+<div id="test" hidden>Test mode: a stand-in program answers in place of Claude. Its words are not Claude's.</div>
+<div id="say" role="status">Connecting to the demo.</div>
+<main>
+<section id="left"><div id="pick"><h2>Pick a town</h2><div id="towns"></div><button id="go" disabled>Start</button></div>
+<div id="prog"><ol id="steps">
+<li class="nv" id="s1"><h3>1. Score both photos</h3><b></b><i></i><p class="out"></p><p>Clay, a separate open image model, runs on the laptop's <mark>NVIDIA GPU</mark>. Our small scorer reads its numbers.</p></li>
+<li class="nv" id="s2"><h3>2. File a record for each</h3><b></b><i></i><p class="out"></p><p><mark>NVIDIA GeoNeMo</mark>'s knowledge base keeps the score, photo links and limits.</p></li>
+<li id="s3"><h3>3. Check the uncertain ones</h3><b></b><i></i><p class="out"></p><p>Claude looks at both photos without seeing the score. Its record goes beside the first one.</p></li>
+<li id="s4"><h3>4. Write a brief</h3><b></b><p class="out"></p><p>Claude writes it from the counts in the records. A script checks every number.</p></li>
+</ol><p class="note" id="where"></p></div></section>
+<section id="map" aria-label="Map of the town's buildings"><svg id="svg" preserveAspectRatio="xMidYMid slice"></svg>
+<div class="bar"><button id="before" aria-pressed="false">Show August</button><span></span><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button><button id="fit">Whole town</button></div>
+<div class="key"><span><i class="w"></i>Not scored yet</span><span><i class="g"></i>Listed: looks gone</span><span><i class="u"></i>Needs a person</span><span><i></i>Not listed</span></div></section>
+<section id="detail" aria-live="polite"></section>
+</main>
+<section class="wide" id="check-sec"><h2>What the checker looks at</h2><p id="check-note"></p><ul id="checks"></ul></section>
+<section class="wide two" id="brief-sec"><div class="top"><h2>The brief</h2><blockquote id="brief"></blockquote><p class="note" id="brief-note" style="margin-top:8px"></p></div><div class="top"><h2>Where to look first</h2><p class="note" id="roads-note"></p><ol id="roads"></ol></div></section>
+<footer>
+<div><h2>What is live</h2><p>Clay and the scorer run on both photos of every building after you press Start. The records are then written to GeoNeMo and read back. If Claude is connected, it looks at the pictures during the run. Prepared earlier: the photos, building outlines, roads and the trained scorer.</p></div>
+<div><h2>What a listed building means</h2><p>It stood in August and looks gone after Helene. It is a lead to check. The photos don't show what caused a loss, and nobody checked on the ground. Many are sheds, carports and boathouses, so we say buildings or structures.</p></div>
+<div><h2>What it misses</h2><p>Buildings under 40 square meters, or without a whole picture in both months, aren't checked. The list misses some that are gone. It doesn't grade partial damage or show flooding, and some outlines on the map are old or drawn twice.</p></div>
+<div><h2>How the scorer learned</h2><p id="learned"></p></div>
+<div><h2>Who made what</h2><p>NVIDIA: the GPU and GeoNeMo's knowledge base. Not NVIDIA: Clay is a separate open model, the checker and brief writer are Claude, and the scorer and this page are ours. This is an independent prototype, not made or endorsed by NVIDIA.</p></div>
+<div><h2>Sources</h2><p>Photos: NOAA National Geodetic Survey, Emergency Response Imagery. Building outlines and roads: Overture Maps, including Microsoft data and &copy; OpenStreetMap contributors.</p></div>
+</footer>
+<script>
+{
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg',CUT=.3;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const sv=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const n=(k,one,many)=>k.toLocaleString('en-US')+' '+(k===1?one:many);
+const day=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'});
+const sec=s=>s<10?s.toFixed(1)+' s':s<90?Math.round(s)+' s':Math.floor(s/60)+' min '+Math.round(s%60)+' s';
+let S=null,T=null,key=null,R=null,vb=null,sel=null,aug=false,nodes=[],loop=0,fail='';
+const fresh=(id,town)=>({id,town,score:{},filed:0,check:{},looking:new Set,failed:{},queue:null,listed:0,connected:null,over:false,t0:performance.now()});
+const listed=i=>R?.score[i]?.[2]>CUT;
+function state(i){ // what the records say now
+  if(!R||!R.score[i])return'';const c=R.check[i];if(c)return{gone:'gone',standing:'no',unclear:'unclear'}[c.call];
+  if(R.failed[i]||(R.queue&&!R.connected&&R.queue.includes(i)))return'open';return listed(i)?'gone':'no'}
+const SAY={'':'Not scored yet',gone:'Listed: looks gone',no:'Not listed',unclear:'Needs a person',open:'Needs a person'};
+
+// ---- map ----
+let asks=null; // the box last asked for; null after the viewer moves the map
+function box(x,y,w,h){asks=[x,y,w,h];const r=$('svg').getBoundingClientRect(),a=r.width&&r.height?r.width/r.height:1;if(w/h<a){x-=(h*a-w)/2;w=h*a}else{y-=(w/a-h)/2;h=w/a}vb=[x,y,w,h];setBox()}
+function setBox(){const s=$('svg'),px=vb[2]/(s.clientWidth||1);s.setAttribute('viewBox',vb.join(' '));s.classList.toggle('near',px<.28);const r=(5.5*px).toFixed(2);for(const g of nodes)g.lastChild.setAttribute('r',r)}
+function zoom(f,cx=.5,cy=.5){asks=null;const w=Math.min(12000,Math.max(40,vb[2]*f)),k=w/vb[2];vb=[vb[0]+vb[2]*(1-k)*cx,vb[1]+vb[3]*(1-k)*cy,w,vb[3]*k];setBox()}
+function whole(){ // every building between the buttons and the legend, none behind them
+  const X=T.b.map(b=>b.x),Y=T.b.map(b=>b.y),x=Math.min(...X),y=Math.min(...Y),w=Math.max(...X)-x||1,h=Math.max(...Y)-y||1,r=$('svg').getBoundingClientRect(),W=r.width||600,H=r.height||600,top=68,low=(document.querySelector('.key').offsetHeight||40)+26,p=Math.max(w/(W-40),h/Math.max(80,H-top-low));
+  asks='whole';vb=[x+w/2-W*p/2,y+h/2-(top+(H-top-low)/2)*p,W*p,H*p];setBox()}
+function pics(){const e=T.ext;$('im').setAttribute('href',`/img/${T.key}/map-${aug?'a':'b'}.jpg`);$('before').setAttribute('aria-pressed',aug)}
+function drawTown(){
+  const s=$('svg'),e=T.ext,im=sv('image',{id:'im',x:e[0],y:e[1],width:e[2]-e[0],height:e[3]-e[1],preserveAspectRatio:'none'});
+  nodes=T.b.map((b,i)=>{const g=sv('g',{class:'b','data-i':i,tabindex:-1});g.append(sv('polygon',{points:b.p}),sv('circle',{cx:b.x,cy:b.y,r:5}));return g});
+  s.replaceChildren(im,sv('path',{d:T.roads.join('')}),...nodes);pics();whole();for(const i in T.b)paint(+i)}
+const paint=i=>nodes[i]?.setAttribute('class',['b',state(i),sel===i?'on':'',R?.looking.has(i)?'busy':''].join(' '));
+function near(i){const b=T.b[i];if(vb[2]>260||b.x<vb[0]||b.x>vb[0]+vb[2]||b.y<vb[1]||b.y>vb[1]+vb[3])box(b.x-100,b.y-100,200,200)}
+
+// ---- pictures and one building ----
+function pair(i){const b=T.b[i],d=el('div','pair');for(const [k,w] of [['a',b.a],['b',b.b]]){const f=el('figure'),v=sv('svg',{class:'ph',viewBox:'0 0 40 40',role:'img','aria-label':'The place on '+day(w)});v.append(sv('image',{href:`/img/${T.key}/sq/${i}-${k}.jpg`,width:40,height:40}),sv('polygon',{points:b.q,fill:'none',stroke:'#ffe14d','stroke-width':.35}));f.append(v,el('figcaption','',day(w)));d.append(f)}return d}
+function choose(i,go){const o=sel;sel=i;if(o!=null)paint(o);paint(i);nodes[i].parentNode.append(nodes[i]);if(go)near(i);detail()}
+let asked=0;
+async function detail(){
+  const d=$('detail'),i=sel;
+  if(i==null){d.replaceChildren(el('h2','','One building'),el('p','note','Click a dot or an outline to see its two photos and its record history.'));return}
+  const b=T.b[i],c=state(i),h=el('p','call '+c,R?.check[i]?.call==='standing'?'Standing, by the check':R?.check[i]?.call==='gone'?'Gone, by the check':SAY[c]),v=R?.score[i];
+  const w=el('p','note',`Building ${i+1}, ${b.road||'no named road nearby'}, ${T.name}. ${b.area} square meters.`),log=el('ul');log.id='log';
+  d.replaceChildren(h,w,pair(i),el('h2','','Record history'),log);
+  if(v)w.append(el('br'),`Rank ${v[2].toFixed(2)} = after score ${v[0].toFixed(2)} \u00d7 (1 \u2212 August score ${v[1].toFixed(2)}). Above ${CUT} is listed.`);
+  if(R?.failed[i])w.append(el('br'),`Claude's check did not come back: ${R.failed[i]} A person has to look.`);
+  else if(c==='open')w.append(el('br'),'Claude is not connected, so a person has to look at this one.');
+  if(!R||R.town!==T.key||!v){log.append(el('li','','There is no record until this building has been scored.'));return}
+  const q=++asked;log.append(el('li','','Reading from GeoNeMo\u2026'));
+  try{const r=await(await fetch(`/api/building?run=${R.id}&i=${i}`)).json();if(q!==asked)return;if(r.error)throw 0;
+    if(!r.records.length){log.replaceChildren(el('li','','The record has not been filed yet.'));return}
+    const gone=new Set(r.records.flatMap(m=>m.supersedes||[]));
+    log.replaceChildren(...r.records.map(m=>{const l=el('li',gone.has(m.artifact_id)?'gone_by':''),who=m.tags.includes('checker')?(S.standin?'Checker (test stand-in)':'Checker (Claude)'):'Finder (Clay and our scorer)';
+      l.append(el('strong','',who+': '),m.summary);
+      const note=gone.has(m.artifact_id)?'Superseded by the record below. It stays here unchanged.':(m.supersedes||[]).length?'Supersedes the record above.':(m.relations||[]).some(x=>x.type==='confirms')?'Confirms the record above.':'';if(note)l.append(el('div','',note));
+      l.append(el('div','note',new Date(m.created_at).toLocaleTimeString('en-US')+', filed in GeoNeMo'));
+      const x=el('details'),u=el('ul');x.append(el('summary','','Photo links and limitations'));for(const e of m.evidence||[]){const li=el('li'),a=el('a','',e.role==='before'?'NOAA photo tile, August':'NOAA photo tile, after Helene');a.href=e.uri;a.rel='noopener noreferrer';li.append(a);u.append(li)}for(const t of m.limitations||[])u.append(el('li','',t));x.append(u,el('code','',m.artifact_id));l.append(x);return l}));
+  }catch{if(q===asked)log.replaceChildren(el('li','','GeoNeMo did not answer. Click the building again.'))}
+}
+
+// ---- steps ----
+function step(k,big,w,out){const s=$('s'+k);s.querySelector('b').textContent=big||'';const i=s.querySelector('i');if(i)i.style.setProperty('--w',w+'%');s.querySelector('.out').textContent=out||''}
+function drawSteps(){
+  if(!R){for(const k of[1,2,3,4])step(k,'',0,k>2&&S&&!S.claude?'Claude is not connected. '+(k===3?'These buildings will be left for a person.':'No brief will be written.'):'');return}
+  const N=T.n,d=Object.keys(R.score).length;
+  step(1,`${d} of ${N}`,d/N*100,R.stop1||(d?`${sec(R.ss||0)}, ${Math.round(d/(R.ss||1))} buildings a second. ${n(Object.keys(R.score).filter(listed).length,'building','buildings')} listed.`:R.rest?`The GPU is resting for ${R.rest} s. It does this after 105 s of work.`:'Reading the saved photos.'));
+  step(2,`${R.filed} of ${N}`,R.filed/N*100,R.filed?`${n(R.filed,'record','records')} filed in ${sec(R.fs)}.${R.filebad?` ${R.filebad} could not be filed.`:''}`+(!R.allfiled&&d===N&&R.filed<N&&!R.over?' The rest are being filed in the background.':''):'');
+  const c=Object.keys(R.check).length,f=Object.keys(R.failed).length,Q=R.queue?.length;
+  if(!R.queue)step(3,'',0,R.connected===false?'Claude is not connected.':'');
+  else if(!Q)step(3,'0',0,'No building was listed, so there is nothing to check.');
+  else if(!R.connected)step(3,`0 of ${Q}`,0,`Claude is not connected, so ${n(Q,'building is','buildings are')} left for a person.`);
+  else step(3,`${c} of ${Q}`,(c+f)/Q*100,`${n(Object.values(R.check).filter(x=>x.same).length,'record','records')} confirmed, ${Object.values(R.check).filter(x=>!x.same).length} superseded.${f?` ${f} did not come back and are left for a person.`:''}${R.cs?` Took ${sec(R.cs)}.`:''}`);
+  step(4,R.brief?'Filed':'',0,R.brief?`Every number matched the records. Took ${sec(R.brief.seconds)}.`:R.nobrief||(R.writing?'Claude is writing.'+(R.refused?` The script refused the first try: ${R.refused}`:''):''));
+}
+function drawChecks(){
+  const u=$('checks'),note=$('check-note');
+  if(!R?.queue){u.replaceChildren();note.textContent=S&&!S.claude?`The checker is not connected. ${S.claude_why} The most uncertain buildings will be left for a person. No saved answers are shown in its place.`:`After the scoring, Claude looks at up to ${S?.checks||12} listed buildings, the most uncertain first, about four at a time. It gets the two photos and not the score.`;return}
+  const Q=R.queue;note.textContent=(R.connected?'Claude gets these two photos of each building and not the score. ':'The checker is not connected, so these pictures were not checked in this run. They are left for a person. ')+`These are the ${Q.length} most uncertain of ${R.listed} listed, with a rank nearest 0.5.`+(R.listed>Q.length?` The other ${R.listed-Q.length} were not checked.`:'');
+  u.replaceChildren(...Q.map(i=>{const l=el('li'),b=el('button'),c=R.check[i],s=state(i);b.append(pair(i),el('b',c?s:R.failed[i]?'open':R.connected?'':'open',c?{gone:'Gone',standing:'Standing',unclear:'Unclear, needs a person'}[c.call]:R.failed[i]?'No answer, needs a person':R.connected?(R.looking.has(i)?'Claude is looking\u2026':'Waiting'):'Needs a person'),
+    el('span','',c?`\u201c${c.why}\u201d`:R.failed[i]||'')) ;b.append(el('div','note',`Building ${i+1}, ${T.b[i].road||'no named road nearby'}`+(c?`. ${c.seconds} s`:'')));b.onclick=()=>{choose(i,true);if(innerWidth<1080)$('detail').scrollIntoView();else scrollTo(0,0)};l.append(b);return l}));
+}
+function drawBrief(){
+  const b=$('brief');b.textContent=R?.brief?R.brief.text:R?.nobrief||(R?.writing?'Claude is writing the brief from the records.':S&&!S.claude?'No brief will be written while Claude is not connected.':'The brief appears here at the end of a run.');
+  $('brief-note').textContent=R?.brief?`Written by ${S.standin?'a test stand-in':'Claude'} from the counts by street and the open cases. A script checked its numbers, and it is filed in GeoNeMo with links to ${n(R.brief.n,'record','records')}.`:'';
+  const c=R?.counts,w=c?.streets.filter(x=>x.looks_gone||x.needs_a_person)||[];
+  $('roads-note').textContent=c?`Nearest named road, counted from GeoNeMo's current records. ${c.total.looks_gone} of ${c.total.scored} buildings look gone${c.total.needs_a_person?`, and ${n(c.total.needs_a_person,'needs','need')} a person after Claude's check`:''}.`:'The streets are counted from the records once all of them are filed.';
+  $('roads').replaceChildren(...w.slice(0,10).map(x=>{const l=el('li');l.append(el('b','',x.looks_gone),el('span','',x.street==='no named road'?'No named road nearby':x.street),el('small','',`of ${x.scored}${x.needs_a_person?`, ${x.needs_a_person} for a person`:''}`));return l}));
+}
+function drawSay(){
+  const p=$('say');let t='',bad=false;
+  if(!S){t='The demo does not answer. Is the window with start-live.ps1 still open?';bad=true}
+  else if(fail){t=fail;bad=true}
+  else if(R?.error){t='The run stopped: '+R.error;bad=true}
+  else if(S.gpu==='stopped'){t='The GPU part has stopped: '+S.gpu_why;bad=true}
+  else if(S.gpu==='loading')t='Loading the image model onto the GPU. This happens once, when the demo starts.';
+  else if(R&&!R.over)t=`Running in ${T.name}. ${sec((performance.now()-R.t0)/1000)} so far.`;
+  else if(R)t=`Finished ${T.name} in ${sec(R.total)}. ${R.gpu?`The GPU part used at most ${(R.gpu.max_mib/1024).toFixed(1)} GB of GPU memory and reached ${R.gpu.max_c} \u00b0C.`:''} Run ${R.id}.`;
+  else t=`Ready. The image model took ${S.load} s to load and is on the GPU.`;
+  if(S&&!S.claude&&!bad)t+=' '+S.claude_why+' The checker and the brief writer are not connected.';
+  p.textContent=t;p.className=bad?'bad':'';
+  $('go').disabled=!S||S.gpu!=='ready'||!key||(R&&!R.over);$('go').textContent=R&&!R.over?'Running\u2026':S?.gpu==='loading'?'Loading the model\u2026':key?'Start in '+S.towns.find(x=>x.key===key).name:'Start';
+}
+function drawTowns(){
+  $('towns').replaceChildren(...S.towns.map(t=>{const b=el('button','',t.name);b.append(el('small','',t.n+' buildings'));b.setAttribute('aria-pressed',t.key===key);b.disabled=!!(R&&!R.over);b.onclick=()=>pick(t.key);return b}));
+  const t=S.towns.find(x=>x.key===key);if(t)$('where').textContent=`${t.name} here means every mapped building of at least 40 square meters within ${t.radius>=1000?t.radius/1000+' km':t.radius+' m'} of ${t.lat.toFixed(4)}, ${t.lon.toFixed(4)}. ${t.n===t.on_map?`All ${t.n} have`:`${t.n} of ${t.on_map} have`} a whole picture in both months: ${t.august.map(day).join(' and ')}, then ${t.days.map(day).join(' or ')}.`;
+  const L=S.towns.filter(x=>x.labels).sort((a,b)=>b.labels-a.labels),z=S.towns.filter(x=>!x.labels&&x.key!=='horseshoe').map(x=>x.name);
+  $('learned').textContent=`From labels that Claude made by eye, some of them in these towns: ${L.map(x=>`${x.labels} in ${x.name}`).join(', ')}. So it has already seen many of Keaton Beach's buildings. Horseshoe Beach is the test town: it was kept out of the training on purpose.${z.length?` ${z.join(' and ')} has no labeled buildings either, but it is small and close to Keaton Beach.`:''}`;
+}
+function drawIntro(){$('intro').textContent='Pick a town, and this laptop scores its buildings while you watch and files each result. NOAA\u2019s photos were downloaded earlier. '+(S?.claude?'The scoring, filing and checking run live.':'The scoring and filing run live. The checking by Claude is not connected.')}
+function draw(){drawIntro();drawSay();drawSteps();drawChecks();drawBrief()}
+async function pick(k,keep){key=k;if(!keep)R=null;if(T?.key!==k){T=await(await fetch('/api/town/'+k)).json();sel=null;drawTown()}else{sel=null;for(const i in T.b)paint(+i)}drawTowns();draw();detail()}
+
+// ---- a run: every event comes from the server as the work happens; a page opened later gets the ones so far ----
+function take(e){
+  const r=R;
+  if(e.t==='claude'){r.connected=e.ok;S.claude=e.ok;S.claude_why=e.why}
+  else if(e.t==='rest')r.rest=e.seconds;
+  else if(e.t==='scores'){for(const[i,...v]of e.items){r.score[i]=v;paint(i)}r.ss=e.seconds}
+  else if(e.t==='scored')r.ss=e.seconds;
+  else if(e.t==='filed'){r.filed=e.n;r.fs=e.seconds}
+  else if(e.t==='file_failed')r.filebad=(r.filebad||0)+1;
+  else if(e.t==='filed_all')r.allfiled=true;
+  else if(e.t==='queue'){r.queue=e.items;r.listed=e.listed;e.items.forEach(paint);if(sel==null&&e.items.length)choose(e.items[0])}
+  else if(e.t==='looking'){r.looking.add(e.i);paint(e.i)}
+  else if(e.t==='check'){r.looking.delete(e.i);r.check[e.i]=e;paint(e.i)}
+  else if(e.t==='check_failed'){r.looking.delete(e.i);r.failed[e.i]=e.why;paint(e.i)}
+  else if(e.t==='checked')r.cs=e.seconds;
+  else if(e.t==='counts')r.counts=e;
+  else if(e.t==='brief_writing')r.writing=true;
+  else if(e.t==='brief_refused')r.refused=e.why;
+  else if(e.t==='brief')r.brief=e;
+  else if(e.t==='brief_skipped')r.nobrief=e.why;
+  else if(e.t==='brief_failed')r.nobrief='The brief failed its check twice, so it was not filed. '+e.why;
+  else if(e.t==='gpu')r.gpu=e;
+  else if(e.t==='error')r.error=e.text;
+  else if(e.t==='done'){r.over=true;r.total=e.seconds}
+  if(sel!=null&&(e.i===sel&&/^(filed|check|check_failed)$/.test(e.t)||e.t==='scores'&&e.items.some(x=>x[0]===sel)||e.t==='queue'))detail();
+}
+const CARDS=/^(claude|queue|looking|check|check_failed|checked|counts|brief.*|done|error)$/;
+async function follow(){
+  const me=++loop;let since=0;
+  while(me===loop){
+    let d;try{const q=await fetch(`/api/events?run=${R.id}&since=${since}`);d=await q.json();if(!q.ok)return;fail=''}catch{fail='The demo does not answer. Is the window with start-live.ps1 still open?';drawSay();await new Promise(r=>setTimeout(r,2000));continue}
+    if(me!==loop)return;
+    d.events.forEach(take);since=d.next;if(d.events.length)R.t0=performance.now()-d.events.at(-1).s*1000;
+    drawSay();drawSteps();if(d.events.some(e=>CARDS.test(e.t))){drawChecks();drawBrief()}
+    if(d.over&&!d.events.length||R.over){drawTowns();draw();return}
+  }
+}
+async function begin(id,town){R=fresh(id,town);await pick(town,true);follow()}
+$('go').onclick=async()=>{$('go').disabled=true;fail='';try{const q=await fetch('/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({town:key})}),d=await q.json();if(!q.ok){fail=d.error;await look();return}await begin(d.run,key)}catch{fail='The demo does not answer. Is the window with start-live.ps1 still open?';drawSay()}};
+async function look(){
+  try{S=await(await fetch('/api/status')).json()}catch{S=null;drawSay();return}
+  $('test').hidden=!S.standin;
+  if(S.run&&(!R||S.busy&&R.id!==S.run)&&!(R===null&&key&&!S.busy)){const id=S.run;return begin(id,S.towns.map(t=>t.key).find(k=>id.endsWith('-'+k)))}
+  if(!key)await pick(S.towns[0].key);drawTowns();draw()
+}
+setInterval(()=>{if(!R||R.over)look()},4000);setInterval(()=>{if(R&&!R.over)drawSay()},200);
+
+// ---- map controls ----
+$('before').onclick=()=>{aug=!aug;pics()};$('zin').onclick=()=>zoom(.6);$('zout').onclick=()=>zoom(1/.6);$('fit').onclick=whole;
+const pt=new Map,M=$('svg');let moved=0,gap=0;
+M.addEventListener('pointerdown',e=>{pt.set(e.pointerId,[e.clientX,e.clientY]);if(pt.size===1)moved=0;gap=0});
+addEventListener('pointermove',e=>{const o=pt.get(e.pointerId);if(!o)return;const r=M.getBoundingClientRect(),dx=e.clientX-o[0],dy=e.clientY-o[1];pt.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+  if(pt.size===2){const[a,b]=[...pt.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)zoom(gap/g,((a[0]+b[0])/2-r.left)/r.width,((a[1]+b[1])/2-r.top)/r.height);gap=g}
+  else{asks=null;vb[0]-=dx/r.width*vb[2];vb[1]-=dy/r.height*vb[3];setBox()}});
+for(const x of['pointerup','pointercancel'])addEventListener(x,e=>{pt.delete(e.pointerId);gap=0});
+M.addEventListener('click',e=>{if(moved>7||!T)return;let i=e.target.closest('g.b')?.dataset.i;if(i==null){const r=M.getBoundingClientRect(),x=vb[0]+(e.clientX-r.left)/r.width*vb[2],y=vb[1]+(e.clientY-r.top)/r.height*vb[3];let m=Math.max(14*vb[2]/r.width,8);T.b.forEach((b,k)=>{const q=Math.hypot(b.x-x,b.y-y);if(q<m){m=q;i=k}})}if(i!=null)choose(+i)});
+M.addEventListener('wheel',e=>{e.preventDefault();const r=M.getBoundingClientRect();zoom(Math.exp(e.deltaY*.0015),(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)},{passive:false});
+new ResizeObserver(()=>{if(!T||!vb||!M.clientWidth||!M.clientHeight)return;if(asks==='whole')whole();else if(asks)box(...asks);else{const h=vb[2]*M.clientHeight/M.clientWidth;vb=[vb[0],vb[1]+(vb[3]-h)/2,vb[2],h];setBox()}}).observe(M);
+look();
+}
+</script></body></html>

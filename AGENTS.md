@@ -46,6 +46,7 @@ SELECT left_id, right_id, geom FROM TABLE(tf_cugeo_st_intersection_join(CURSOR(S
 | `scripts/heavydb-cugeo/` | cuGeo inside HeavyDB. `pr1115/` is current; `bridge/`, `cugeo-buffer.patch` and `check_*.py` belong to our first prototype, kept for reference |
 | `scripts/*.sh` | the plain HeavyDB and Immerse builds |
 | `hurricane/` | the second demo: finding destroyed homes in aerial photos after Hurricane Helene. `README.md` first |
+| `hurricane-live/` | the hurricane check run live on the laptop: GPU scoring, GeoNeMo records, Claude's checks and brief. Needs data that is not in git; see its `README.md` |
 | `showcase/` | one page that joins both demos, as saved replays. Open `index.html` through a local web server |
 | `overview-video/` | source of the short video that introduces both demos. The finished video is in Releases |
 | `docs/` | `RESULTS.md`, `STATUS.md`, `BUILD.md`, and `reports/`: dated write-ups, each with a line on what is superseded |

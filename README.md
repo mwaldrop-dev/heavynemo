@@ -15,6 +15,7 @@ database tried.
 | Build everything from source | [docs/BUILD.md](docs/BUILD.md) |
 | Understand the satellite search demo | [image-search/README.md](image-search/README.md) |
 | Understand the hurricane demo | [hurricane/README.md](hurricane/README.md) |
+| Understand the live hurricane demo | [hurricane-live/README.md](hurricane-live/README.md) |
 
 ![The demo page](image-search/dark-demo-screenshots.jpg)
 

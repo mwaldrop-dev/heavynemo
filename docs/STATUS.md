@@ -12,6 +12,7 @@ Last updated 2026-12-28.
 - First run on an RTX PRO 6000, on AWS (2026-12-27): the benchmark, the batch test and the page's speed test. The owner reports that `check.sh` said OK throughout. See `RESULTS.md`.
 
 - Hurricane damage demo for two Florida towns, and a page that joins it with the satellite search (2026-12-28). It includes a checked list of 271 structures gone in the Big Bend area; see `../hurricane/README.md`.
+- Live hurricane page on the laptop (2026-12-28, `hurricane-live/`): GPU scoring and GeoNeMo records ran for real in six towns. With Claude's checks and brief, four whole runs took 17 to 32 s (Horseshoe Beach twice, Keaton Beach, Steinhatchee). Times, limits and disagreements with earlier labels are in its README.
 
 ## Decisions and why
 
